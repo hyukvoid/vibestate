@@ -21,6 +21,8 @@ export interface VercelDeploymentSummary {
 export interface VercelDeployment {
   uid: string;
   target?: string | null;
+  url?: string;
+  alias?: string[];
   gitSource?: {
     sha?: string;
   };

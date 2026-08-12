@@ -4,12 +4,16 @@ import { compareGitCommits } from "../../diagnostics/git-commit.js";
 import type { DiagnosticResult } from "../../diagnostics/types.js";
 import { scanEnvironmentUsage } from "../../scanners/environment.js";
 import { VercelApiClient, VercelApiError } from "./client.js";
+import { extractVercelProductionOrigins } from "./origins.js";
 import { readVercelProjectLink } from "./project-link.js";
 import type { VercelClient, VercelDeployment } from "./types.js";
 
 export interface VercelProductionReport {
   diagnostics: DiagnosticResult[];
   environment: DiagnosticResult[];
+  context: {
+    productionOrigins: string[];
+  };
 }
 
 export async function runVercelProductionDoctor(
@@ -46,7 +50,16 @@ export async function runVercelProductionDoctor(
     diagnoseDeployment(rootPath, client, projectId, orgId),
     diagnoseEnvironment(rootPath, client, projectId, orgId),
   ]);
-  return { diagnostics: [connected, ...deployment], environment };
+  return {
+    diagnostics: [connected, ...deployment.diagnostics],
+    environment,
+    context: { productionOrigins: deployment.productionOrigins },
+  };
+}
+
+interface DeploymentDiagnosis {
+  diagnostics: DiagnosticResult[];
+  productionOrigins: string[];
 }
 
 async function diagnoseDeployment(
@@ -54,56 +67,66 @@ async function diagnoseDeployment(
   client: VercelClient,
   projectId: string,
   orgId: string,
-): Promise<DiagnosticResult[]> {
+): Promise<DeploymentDiagnosis> {
   try {
     const deployments = await client.listProductionDeployments(projectId, orgId);
     const latest = deployments.find((deployment) => deployment.target === "production");
     if (!latest) {
-      return [
-        {
+      return {
+        diagnostics: [{
           id: "vercel-production-deployment",
           provider: "vercel",
           section: "production",
           status: "warning",
           title: "No Production deployment was found.",
           problem: true,
-        },
-      ];
+        }],
+        productionOrigins: [],
+      };
     }
 
     const deployment = await client.getDeployment(latest.uid, orgId);
+    const productionOrigins = extractVercelProductionOrigins(deployment);
     const productionCommit = extractGitCommit(deployment);
     if (!productionCommit) {
-      return [
-        {
+      return {
+        diagnostics: [{
           id: "vercel-production-commit",
           provider: "vercel",
           section: "production",
           status: "skipped",
           title: "Production deployment was found, but its Git commit could not be determined.",
           message: "Commit comparison was skipped.",
-        },
-      ];
+        }],
+        productionOrigins,
+      };
     }
 
     let localCommit: string;
     try {
       localCommit = await getGitHead(rootPath);
     } catch {
-      return [
-        {
+      return {
+        diagnostics: [{
           id: "vercel-local-commit",
           provider: "vercel",
           section: "production",
           status: "skipped",
           title: "Local Git HEAD could not be determined.",
           message: "Commit comparison was skipped.",
-        },
-      ];
+        }],
+        productionOrigins,
+      };
     }
-    return [await compareGitCommits(rootPath, localCommit, productionCommit, isGitAncestor)];
+    return {
+      diagnostics: [await compareGitCommits(rootPath, localCommit, productionCommit, isGitAncestor)],
+      productionOrigins,
+    };
   } catch (error) {
-    return [apiFailureDiagnostic("vercel-production-deployment", error)];
+    return {
+      diagnostics: [apiFailureDiagnostic("vercel-production-deployment", error)],
+      productionOrigins: [],
+    };
   }
 }
 
@@ -150,7 +173,7 @@ function isCommitSha(value: unknown): value is string {
 }
 
 function report(diagnostic: DiagnosticResult): VercelProductionReport {
-  return { diagnostics: [diagnostic], environment: [] };
+  return { diagnostics: [diagnostic], environment: [], context: { productionOrigins: [] } };
 }
 
 function notLinkedDiagnostic(): DiagnosticResult {

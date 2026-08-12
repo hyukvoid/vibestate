@@ -2,8 +2,8 @@ export type DiagnosticStatus = "pass" | "warning" | "error" | "skipped";
 
 export interface DiagnosticResult {
   id: string;
-  provider: "vercel";
-  section: "production" | "environment";
+  provider: "vercel" | "supabase" | "cross-provider";
+  section: "production" | "environment" | "database" | "auth";
   status: DiagnosticStatus;
   title: string;
   message?: string;

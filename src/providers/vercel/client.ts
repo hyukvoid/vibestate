@@ -35,7 +35,7 @@ export class VercelApiClient implements VercelClient {
   ): Promise<VercelDeploymentSummary[]> {
     const response = await this.request<{ deployments?: VercelDeploymentSummary[] }>(
       "/v6/deployments",
-      { projectId, teamId: orgId, target: "production", limit: "1" },
+      { projectId, teamId: orgId, target: "production", state: "READY", limit: "1" },
     );
     return response.deployments ?? [];
   }

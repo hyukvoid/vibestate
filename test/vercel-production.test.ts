@@ -111,6 +111,60 @@ describe("Production commit comparison", () => {
   });
 });
 
+describe("Vercel Production origin context", () => {
+  it("keeps Production aliases when a deployment has no Git commit metadata", async () => {
+    const root = await fixture();
+    await linkFixture(root);
+    const client: VercelClient = {
+      getProject: async () => ({ id: "project-fixture", name: "fixture" }),
+      listProductionDeployments: async () => [
+        { uid: "deployment-fixture", target: "production" },
+      ],
+      getDeployment: async () => ({
+        uid: "deployment-fixture",
+        target: "production",
+        url: "deployment-fixture.vercel.app",
+        alias: ["fixture.vercel.app", "www.Example.com"],
+      }),
+      listEnvironmentVariables: async () => [],
+    };
+
+    const result = await runVercelProductionDoctor(root, undefined, client);
+    expect(result.context.productionOrigins).toEqual([
+      "https://www.example.com",
+      "https://fixture.vercel.app",
+      "https://deployment-fixture.vercel.app",
+    ]);
+    expect(result.diagnostics).toContainEqual(
+      expect.objectContaining({
+        status: "skipped",
+        title: "Production deployment was found, but its Git commit could not be determined.",
+      }),
+    );
+  });
+
+  it("does not treat a staged deployment URL as the current Production origin", async () => {
+    const root = await fixture();
+    await linkFixture(root);
+    const client: VercelClient = {
+      getProject: async () => ({ id: "project-fixture", name: "fixture" }),
+      listProductionDeployments: async () => [
+        { uid: "deployment-fixture", target: "production" },
+      ],
+      getDeployment: async () => ({
+        uid: "deployment-fixture",
+        target: "production",
+        url: "staged-deployment.vercel.app",
+        alias: [],
+      }),
+      listEnvironmentVariables: async () => [],
+    };
+
+    const result = await runVercelProductionDoctor(root, undefined, client);
+    expect(result.context.productionOrigins).toEqual([]);
+  });
+});
+
 describe("Vercel API boundary", () => {
   it("uses only GET requests and requests Production metadata without decrypted values", async () => {
     const calls: Array<{ url: URL; init: RequestInit | undefined }> = [];
@@ -133,6 +187,7 @@ describe("Vercel API boundary", () => {
     expect(calls.every((call) => call.init?.method === "GET")).toBe(true);
     expect(calls.every((call) => call.url.searchParams.get("teamId") === "team-fixture")).toBe(true);
     expect(calls[1]?.url.searchParams.get("target")).toBe("production");
+    expect(calls[1]?.url.searchParams.get("state")).toBe("READY");
     expect(calls[3]?.url.searchParams.get("decrypt")).toBe("false");
   });
 

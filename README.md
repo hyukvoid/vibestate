@@ -4,7 +4,7 @@ Production debugger for vibe-coded apps.
 
 Find why your app works locally but breaks in production.
 
-VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. The Vercel Production Doctor adds read-only comparisons with the linked Vercel project.
+VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. Production Doctors add read-only comparisons with linked Vercel and Supabase projects.
 
 ## Local detection
 
@@ -24,9 +24,20 @@ v0.2 supports:
 - Latest Production deployment commit compared with local Git HEAD
 - Environment variable names used in source compared with variables configured for Vercel Production
 
-All Vercel requests are read-only. VibeState does not deploy, change project settings, or create, edit, or remove environment variables. It never reads `.env` values. Environment results describe project configuration and do not claim that a variable was included in an already-running deployment.
+## Supabase Production diagnostics
 
-Supabase Production diagnostics are not supported yet.
+v0.3 supports:
+
+- Supabase project discovery from `SUPABASE_PROJECT_REF` or existing Supabase CLI link metadata
+- Local migration filenames compared with Supabase Production migration history
+- Local-only and Production-only migrations reported separately
+- Supabase Auth Site URL and redirect allow-list metadata
+
+## Cross-provider diagnostics
+
+When both providers can be read, VibeState compares the Vercel Production origin with the Supabase Auth Site URL. For example, it can find when an app is deployed at `https://example.com` but Supabase Auth still points to `http://localhost:3000`.
+
+All provider requests are read-only. VibeState does not deploy, run SQL, apply or repair migrations, change project settings, or create, edit, or remove environment variables. It never reads `.env` values. Environment results describe project configuration and do not claim that a variable was included in an already-running deployment.
 
 ## Run locally
 
@@ -45,6 +56,14 @@ VERCEL_TOKEN=your_token pnpm dev
 
 The token is kept in memory for API authentication and is not printed or stored by VibeState. VibeState does not read Vercel CLI credential files or run `vercel login` or `vercel link` automatically.
 
+To enable Supabase Production checks, provide a Supabase Management API access token. Set the project ref explicitly or use a project already linked by the Supabase CLI:
+
+```bash
+SUPABASE_ACCESS_TOKEN=your_token SUPABASE_PROJECT_REF=your_project_ref pnpm dev
+```
+
+`SUPABASE_PROJECT_REF` is optional when `supabase/.temp/project-ref` already exists. The access token is used in memory only. VibeState does not read Supabase CLI credential files, run `supabase link`, execute database queries, or modify the remote project.
+
 The CLI inspects the current working directory. Development commands are:
 
 ```bash
@@ -56,10 +75,12 @@ pnpm vibestate
 
 ## Current limits
 
-Production checks require `.vercel/project.json` and `VERCEL_TOKEN`. VibeState reads Vercel project metadata but does not verify whether environment configuration changes were included in the current deployment. It does not connect to the Supabase Production API.
+Vercel checks require `.vercel/project.json` and `VERCEL_TOKEN`. Supabase checks require a project ref and `SUPABASE_ACCESS_TOKEN`. Supabase currently documents migration-history access as limited to selected partner OAuth apps with the required migration-read permission, so a normal access token may return a permission diagnostic while project and Auth checks continue. VibeState does not work around that restriction with SQL or database queries.
+
+VibeState reads provider metadata but does not verify whether environment configuration changes were included in an already-running deployment. Complex Supabase redirect wildcards are not interpreted. Cross-provider URL comparison is skipped unless an assigned Vercel Production alias and Supabase Auth Site URL can both be determined.
 
 ## Roadmap
 
 - v0.1: Local project detection
 - v0.2: Vercel Production diagnostics
-- v0.3: Supabase production state
+- v0.3: Supabase Production and cross-provider diagnostics
