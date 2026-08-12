@@ -1,6 +1,6 @@
 {
   "name": "vibestate",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Production debugger for vibe-coded apps.",
   "type": "module",
   "bin": {
