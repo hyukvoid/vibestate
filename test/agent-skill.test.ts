@@ -99,6 +99,22 @@ describe("canonical VibeState Agent Skill", () => {
         issues: ["vercel-env-missing"],
         check: "vercel-production-environment",
       },
+      configure_missing_railway_environment_variable: {
+        issues: ["railway-env-missing"],
+        check: "railway-production-environment",
+      },
+      review_failed_railway_deployment: {
+        issues: ["railway-production-deployment-failed"],
+        check: "railway-production-deployment",
+      },
+      review_railway_commit_difference: {
+        issues: ["railway-production-commit-different"],
+        check: "railway-production-commit",
+      },
+      review_railway_project_token_mismatch: {
+        issues: ["railway-project-token-mismatch"],
+        check: "railway-project-identity",
+      },
       configure_valid_supabase_site_url: {
         issues: ["supabase-auth-site-url-invalid"],
         check: "supabase-auth-production-origin",

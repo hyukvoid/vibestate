@@ -1,6 +1,6 @@
 export type DetectionStatus = "detected" | "not_detected" | "error";
 
-export type DetectionId = "node" | "nextjs" | "git" | "supabase" | "vercel";
+export type DetectionId = "node" | "nextjs" | "git" | "supabase" | "vercel" | "railway";
 
 export interface DetectionResult {
   id: DetectionId;

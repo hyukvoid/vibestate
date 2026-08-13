@@ -26,9 +26,10 @@ afterEach(async () => {
 
 describe("provider capability registry", () => {
   it("defines deterministic provider and check ownership metadata", () => {
-    expect(SUPPORTED_PROVIDERS).toEqual(["vercel", "supabase"]);
+    expect(SUPPORTED_PROVIDERS).toEqual(["vercel", "railway", "supabase"]);
     expect(PROVIDER_REGISTRY.map((provider) => provider.id)).toEqual(SUPPORTED_PROVIDERS);
     expect(capabilityOwner("vercel-production-environment")).toBe("vercel");
+    expect(capabilityOwner("railway-production-environment")).toBe("railway");
     expect(capabilityOwner("supabase-production-migrations")).toBe("supabase");
     expect(capabilityOwner("supabase-auth-production-origin")).toBe("cross-provider");
     expect(CROSS_PROVIDER_CAPABILITIES.map((capability) => capability.id)).toEqual([
@@ -38,18 +39,22 @@ describe("provider capability registry", () => {
 
   it.each([
     [["vercel", "supabase"], "complete", ["vercel", "supabase"], true],
+    [["railway", "supabase"], "complete", ["railway", "supabase"], false],
+    [["railway"], "complete", ["railway"], false],
+    [["vercel", "railway"], "complete", ["vercel", "railway"], false],
     [["vercel"], "complete", ["vercel"], false],
     [["supabase"], "complete", ["supabase"], false],
     [[], "local-only", [], false],
   ] as const)(
     "reports the supported-provider matrix for %j",
     (detected, expectedStatus, expectedProviders, expectsCrossProvider) => {
-      const detectedProviders: readonly ("vercel" | "supabase")[] = detected;
+      const detectedProviders: readonly ("vercel" | "railway" | "supabase")[] = detected;
       const report = buildVibeStateReport(
         detection(...detectedProviders),
         completeReports(
           detectedProviders.includes("vercel"),
           detectedProviders.includes("supabase"),
+          detectedProviders.includes("railway"),
         ),
       );
       const json = toJsonReportV1(report);
@@ -163,20 +168,20 @@ async function projectFixture(name: string): Promise<string> {
   return root;
 }
 
-function detection(...providers: Array<"vercel" | "supabase">): ProjectDetection {
+function detection(...providers: Array<"vercel" | "railway" | "supabase">): ProjectDetection {
   return {
     rootPath: "C:\\fixture",
     project: [],
-    providers: ["vercel", "supabase"].map((id) => ({
-      id: id as "vercel" | "supabase",
-      label: id === "vercel" ? "Vercel" : "Supabase",
-      status: providers.includes(id as "vercel" | "supabase") ? "detected" as const : "not_detected" as const,
+    providers: (["vercel", "railway", "supabase"] as const).map((id) => ({
+      id,
+      label: id === "vercel" ? "Vercel" : id === "railway" ? "Railway" : "Supabase",
+      status: providers.includes(id) ? "detected" as const : "not_detected" as const,
       evidence: [],
     })),
   };
 }
 
-function completeReports(vercel: boolean, supabase: boolean): ProductionReports {
+function completeReports(vercel: boolean, supabase: boolean, railway = false): ProductionReports {
   return {
     vercel: {
       diagnostics: vercel
@@ -191,6 +196,18 @@ function completeReports(vercel: boolean, supabase: boolean): ProductionReports 
         : [],
       context: { productionOrigins: [] },
     },
+    railway: railway
+      ? {
+          diagnostics: [
+            diagnostic("railway-project-connected", "railway-project-connection", "pass"),
+            diagnostic("railway-identity", "railway-project-identity", "pass"),
+            diagnostic("railway-service", "railway-service-selection", "pass"),
+            diagnostic("railway-ready", "railway-production-deployment", "pass"),
+            diagnostic("railway-commit", "railway-production-commit", "pass"),
+          ],
+          environment: [diagnostic("railway-env", "railway-production-environment", "pass")],
+        }
+      : undefined,
     supabase: supabase
       ? {
           diagnostics: [
@@ -220,7 +237,7 @@ function diagnostic(
   return {
     id,
     checkId,
-    provider: checkId.startsWith("vercel") ? "vercel" : checkId === "supabase-auth-production-origin" ? "cross-provider" : "supabase",
+    provider: checkId.startsWith("vercel") ? "vercel" : checkId.startsWith("railway") ? "railway" : checkId === "supabase-auth-production-origin" ? "cross-provider" : "supabase",
     section: checkId.includes("environment") ? "environment" : checkId.includes("migration") ? "database" : checkId.includes("auth") ? "auth" : "production",
     status,
     ...(reason ? { reason } : {}),

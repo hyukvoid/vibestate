@@ -1,6 +1,6 @@
 export type DiagnosticStatus = "pass" | "warning" | "error" | "skipped";
 
-export type DiagnosticProvider = "vercel" | "supabase" | "cross-provider";
+export type DiagnosticProvider = "vercel" | "railway" | "supabase" | "cross-provider";
 export type DiagnosticSection = "production" | "environment" | "database" | "auth";
 
 export type CheckId =
@@ -9,6 +9,13 @@ export type CheckId =
   | "vercel-production-deployment"
   | "vercel-production-commit"
   | "vercel-production-environment"
+  | "railway-local-detection"
+  | "railway-project-connection"
+  | "railway-project-identity"
+  | "railway-service-selection"
+  | "railway-production-deployment"
+  | "railway-production-environment"
+  | "railway-production-commit"
   | "supabase-local-detection"
   | "supabase-project-connection"
   | "supabase-local-migration-filenames"
@@ -37,7 +44,10 @@ export type CheckReason =
   | "auth_config_unavailable"
   | "production_origin_unavailable"
   | "site_url_unavailable"
-  | "comparison_unavailable";
+  | "comparison_unavailable"
+  | "service_ambiguous"
+  | "project_identity_mismatch"
+  | "deployment_in_progress";
 
 export type IssueSeverity = "info" | "warning" | "error";
 export type IssueConfidence = "high" | "medium" | "low";
@@ -50,7 +60,11 @@ export type RecommendedAction =
   | "review_remote_only_migration"
   | "review_diverged_migration_history"
   | "configure_valid_supabase_site_url"
-  | "align_supabase_site_url_with_production";
+  | "align_supabase_site_url_with_production"
+  | "configure_missing_railway_environment_variable"
+  | "review_failed_railway_deployment"
+  | "review_railway_commit_difference"
+  | "review_railway_project_token_mismatch";
 
 export interface IssueVerification {
   type: "rerun_vibestate";
@@ -114,6 +128,28 @@ export interface IssueObservedById {
     vercelProductionOrigin: string;
     supabaseSiteUrl: string;
     productionOriginInRedirectAllowList: boolean;
+  };
+  "railway-project-token-mismatch": {
+    localProjectId: string;
+    tokenProjectId: string;
+    localEnvironmentId: string;
+    tokenEnvironmentId: string;
+  };
+  "railway-production-deployment-failed": {
+    deploymentId: string;
+    status: string;
+  };
+  "railway-env-missing": {
+    missingEnvironmentVariables: Array<{
+      environmentVariable: string;
+      usedByRepository: true;
+      configuredForProduction: false;
+    }>;
+  };
+  "railway-production-commit-different": {
+    localCommit: string;
+    productionCommit: string;
+    relationship: "production_ancestor_of_local" | "different_unconfirmed";
   };
 }
 

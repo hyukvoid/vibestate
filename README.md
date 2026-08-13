@@ -4,7 +4,7 @@ Production debugger for vibe-coded apps.
 
 Find why your app works locally but breaks in production.
 
-VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. Production Doctors add read-only comparisons with linked Vercel and Supabase projects.
+VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. Production Doctors add read-only comparisons with Vercel, Railway, and Supabase projects.
 
 The workflow is **Find -> Explain -> Handoff -> Agent Fix -> Verify**:
 
@@ -23,15 +23,18 @@ The workflow is **Find -> Explain -> Handoff -> Agent Fix -> Verify**:
 - Git work trees using Git itself
 - Supabase from package dependencies and the local `supabase/` structure
 - Vercel from package dependencies, `.vercel/`, or `vercel.json`
+- Railway from `railway.toml`, `railway.json`, or recognized project-local link metadata
 
 Next.js and Vercel are detected independently. A Next.js project is not assumed to use Vercel.
 
 ## Supported Production Providers
 
-VibeState currently supports Vercel and Supabase as independent provider adapters. VibeState Core is provider-capability based: using both providers is not required.
+VibeState is not a Vercel + Supabase checker. It currently ships independent Production adapters for Vercel, Railway, and Supabase. VibeState Core is provider-capability based: using every provider is not required.
 
 - **Vercel + Supabase:** provider-specific checks plus eligible cross-provider Auth origin comparison
 - **Vercel only:** Vercel deployment, environment, commit, and origin checks
+- **Railway + Supabase:** Railway deployment/environment/commit checks plus Supabase checks
+- **Railway only:** Railway deployment, environment, and optional commit checks
 - **Supabase only:** Supabase migration and Auth configuration checks
 - **Other stack:** local diagnostics remain available; Production provider coverage is reported as unsupported, not broken
 
@@ -53,6 +56,19 @@ v0.3 supports:
 - Local migration filenames compared with Supabase Production migration history
 - Local-only and Production-only migrations reported separately
 - Supabase Auth Site URL and redirect allow-list metadata
+
+## Railway Production diagnostics
+
+Railway checks use the official GraphQL Public API with query operations only. Set a project-scoped token in the process environment:
+
+```powershell
+$env:RAILWAY_TOKEN = "<your Railway project token>"
+pnpm vibestate
+```
+
+VibeState sends the token only through Railway's `Project-Access-Token` header and does not print, persist, or read it from Railway CLI credential storage. `railway.toml` and `railway.json` prove local Railway usage but do not prove project identity. When project-local link metadata is available, only allow-listed project, environment, and optional service IDs are read.
+
+The Railway adapter confirms project-token identity, selects a service only when link evidence or an unambiguous single-service result exists, reads recent deployment status, compares repository environment-variable names with configured key names, and compares Git commits only when Railway returns reliable commit metadata. It never invokes the Railway CLI or GraphQL mutations. Variable values are discarded at the API-client boundary.
 
 ## Cross-provider diagnostics
 
@@ -158,7 +174,7 @@ pnpm exec tsx src/cli.ts --agent
 
 ## Current limits
 
-Vercel checks require `.vercel/project.json` and `VERCEL_TOKEN`. Supabase checks require a project ref and `SUPABASE_ACCESS_TOKEN`. Supabase currently documents migration-history access as limited to selected partner OAuth apps with the required migration-read permission, so a normal access token may return a permission diagnostic while project and Auth checks continue. VibeState does not work around that restriction with SQL or database queries.
+Vercel checks require `.vercel/project.json` and `VERCEL_TOKEN`. Railway checks require local Railway evidence and a project-scoped `RAILWAY_TOKEN`; projects with multiple services also require recognized service-link evidence, otherwise service-specific checks are skipped as ambiguous. Supabase checks require a project ref and `SUPABASE_ACCESS_TOKEN`. Supabase currently documents migration-history access as limited to selected partner OAuth apps with the required migration-read permission, so a normal access token may return a permission diagnostic while project and Auth checks continue. VibeState does not work around that restriction with SQL or database queries.
 
 VibeState reads provider metadata but does not verify whether environment configuration changes were included in an already-running deployment. Complex Supabase redirect wildcards are not interpreted. Cross-provider URL comparison is skipped unless an assigned Vercel Production alias and Supabase Auth Site URL can both be determined.
 
@@ -172,5 +188,6 @@ Secret values are never included in terminal, JSON, or agent output. Only allow-
 - v0.4: Agent Handoff with human, JSON, and coding-agent views
 - v0.5: Portable Agent Skill and project-level Codex/Claude installer
 - v0.6: Provider capability registry and Production coverage model
+- v0.7: Railway Production deployment, environment, and commit diagnostics
 
 Future provider adapters may cover other deployment, database, backend, and authentication services. The roadmap does not promise a specific provider or release.

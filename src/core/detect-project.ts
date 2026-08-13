@@ -5,6 +5,7 @@ import { detectNextJs } from "../detectors/nextjs.js";
 import { detectNode } from "../detectors/node.js";
 import { detectSupabase } from "../detectors/supabase.js";
 import { detectVercel } from "../detectors/vercel.js";
+import { detectRailway } from "../detectors/railway.js";
 import type { DetectionId, DetectionResult, ProjectDetection } from "./types.js";
 import { PROVIDER_REGISTRY } from "./provider-capabilities.js";
 
@@ -16,7 +17,7 @@ const projectDetectors: Detector[] = [
   { id: "git", label: "Git", run: detectGit },
 ];
 
-const providerRuns = { vercel: detectVercel, supabase: detectSupabase } as const;
+const providerRuns = { vercel: detectVercel, railway: detectRailway, supabase: detectSupabase } as const;
 const providerDetectors: Detector[] = PROVIDER_REGISTRY.map((provider) => ({
   id: provider.id,
   label: provider.label,

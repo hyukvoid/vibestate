@@ -10,9 +10,14 @@ import {
   runVercelProductionDoctor,
   type VercelProductionReport,
 } from "../providers/vercel/doctor.js";
+import {
+  runRailwayProductionDoctor,
+  type RailwayProductionReport,
+} from "../providers/railway/doctor.js";
 
 export interface ProviderExecutionResult {
   vercel: VercelProductionReport;
+  railway: RailwayProductionReport | undefined;
   supabase: SupabaseProductionReport | undefined;
   crossProvider: DiagnosticResult[];
 }
@@ -22,13 +27,17 @@ export async function runProviderRegistry(
   environment: NodeJS.ProcessEnv,
 ): Promise<ProviderExecutionResult> {
   const vercelDetected = detected(detection, "vercel");
+  const railwayDetected = detected(detection, "railway");
   const explicitSupabaseRef = environment.SUPABASE_PROJECT_REF?.trim();
   const supabaseDetected = detected(detection, "supabase") || Boolean(explicitSupabaseRef);
 
-  const [vercel, supabase] = await Promise.all([
+  const [vercel, railway, supabase] = await Promise.all([
     vercelDetected
       ? runVercelSafely(detection.rootPath, environment.VERCEL_TOKEN)
       : Promise.resolve(emptyVercelReport()),
+    railwayDetected
+      ? runRailwaySafely(detection.rootPath, environment.RAILWAY_TOKEN)
+      : Promise.resolve(undefined),
     supabaseDetected
       ? runSupabaseSafely(
           detection.rootPath,
@@ -40,12 +49,24 @@ export async function runProviderRegistry(
 
   return {
     vercel,
+    railway,
     supabase,
     crossProvider:
       vercelDetected && supabaseDetected && supabase
         ? compareProvidersSafely(vercel, supabase)
         : [],
   };
+}
+
+async function runRailwaySafely(
+  rootPath: string,
+  token: string | undefined,
+): Promise<RailwayProductionReport> {
+  try {
+    return await runRailwayProductionDoctor(rootPath, token);
+  } catch {
+    return { diagnostics: [unexpectedProviderFailure("railway")], environment: [] };
+  }
 }
 
 function detected(detection: ProjectDetection, id: ProviderId): boolean {
@@ -109,12 +130,17 @@ function compareProvidersSafely(
 function unexpectedProviderFailure(provider: ProviderId): DiagnosticResult {
   return {
     id: `${provider}-production-unexpected`,
-    checkId: provider === "vercel" ? "vercel-project-connection" : "supabase-production-doctor",
+    checkId:
+      provider === "vercel"
+        ? "vercel-project-connection"
+        : provider === "railway"
+          ? "railway-project-connection"
+          : "supabase-production-doctor",
     provider,
     section: "production",
     status: "error",
     reason: "provider_unavailable",
-    title: `${provider === "vercel" ? "Vercel" : "Supabase"} Production checks could not be completed.`,
+    title: `${provider === "vercel" ? "Vercel" : provider === "railway" ? "Railway" : "Supabase"} Production checks could not be completed.`,
     message: "Other provider and local results are still available.",
   };
 }

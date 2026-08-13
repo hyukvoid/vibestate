@@ -12,6 +12,10 @@ Use the section whose heading exactly matches the issue's `recommendedAction`. K
 - [`review_diverged_migration_history`](#review_diverged_migration_history)
 - [`configure_valid_supabase_site_url`](#configure_valid_supabase_site_url)
 - [`align_supabase_site_url_with_production`](#align_supabase_site_url_with_production)
+- [`configure_missing_railway_environment_variable`](#configure_missing_railway_environment_variable)
+- [`review_failed_railway_deployment`](#review_failed_railway_deployment)
+- [`review_railway_commit_difference`](#review_railway_commit_difference)
+- [`review_railway_project_token_mismatch`](#review_railway_project_token_mismatch)
 
 ## `review_missing_vercel_production_deployment`
 
@@ -234,3 +238,31 @@ Change only the necessary Auth URL setting. Do not rewrite application authentic
 ### Verification
 
 Rerun `vibestate --json`. Resolve only when `supabase-auth-production-origin` is `completed` and the original stable issue ID (`supabase-auth-localhost` or `supabase-auth-production-origin-mismatch`) is absent.
+
+## `configure_missing_railway_environment_variable`
+
+Issue: `railway-env-missing`
+Required check: `railway-production-environment`
+
+Inspect only the listed variable names and their repository usage. Confirm the exact Railway project, environment, service, and secure value source. Never invent, reveal, request in chat, or persist a secret value. A Railway variable change is a Production write and requires explicit authorization. Rerun `vibestate --json`; resolve only when the required check completes and the issue is absent.
+
+## `review_failed_railway_deployment`
+
+Issue: `railway-production-deployment-failed`
+Required check: `railway-production-deployment`
+
+Inspect the selected service's deployment evidence and intended source. Do not deploy, restart, roll back, or remove a deployment without explicit authorization. Rerun VibeState and resolve only when the required check completes and the issue is absent.
+
+## `review_railway_commit_difference`
+
+Issue: `railway-production-commit-different`
+Required check: `railway-production-commit`
+
+Confirm the intended branch and commits. Do not deploy, roll back, force-push, or rewrite history without explicit authorization. Rerun VibeState and resolve only when the required check completes and the issue is absent.
+
+## `review_railway_project_token_mismatch`
+
+Issue: `railway-project-token-mismatch`
+Required check: `railway-project-identity`
+
+Confirm the intended Railway project and environment. Do not guess between the local link and token identity and do not perform a Production write. Rerun VibeState with the intended identity; resolve only when the required check completes and the issue is absent.

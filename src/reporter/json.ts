@@ -31,6 +31,11 @@ export interface JsonReportV1 {
       connected: boolean;
       detectionStatus: "detected" | "not_detected" | "error";
     };
+    railway: {
+      detected: boolean;
+      connected: boolean;
+      detectionStatus: "detected" | "not_detected" | "error";
+    };
     supabase: {
       detected: boolean;
       connected: boolean;
@@ -103,6 +108,11 @@ export function toJsonReportV1(report: VibeStateReport): JsonReportV1 {
         detected: report.providers.vercel.detected,
         connected: report.providers.vercel.connected,
         detectionStatus: report.providers.vercel.detectionStatus,
+      },
+      railway: {
+        detected: report.providers.railway.detected,
+        connected: report.providers.railway.connected,
+        detectionStatus: report.providers.railway.detectionStatus,
       },
       supabase: {
         detected: report.providers.supabase.detected,
@@ -233,6 +243,31 @@ function projectObserved(issue: IssueDiagnostic): IssueObservedById[IssueId] {
         supabaseSiteUrl: issue.observed.supabaseSiteUrl,
         productionOriginInRedirectAllowList:
           issue.observed.productionOriginInRedirectAllowList,
+      };
+    case "railway-project-token-mismatch":
+      return {
+        localProjectId: issue.observed.localProjectId,
+        tokenProjectId: issue.observed.tokenProjectId,
+        localEnvironmentId: issue.observed.localEnvironmentId,
+        tokenEnvironmentId: issue.observed.tokenEnvironmentId,
+      };
+    case "railway-production-deployment-failed":
+      return { deploymentId: issue.observed.deploymentId, status: issue.observed.status };
+    case "railway-env-missing":
+      return {
+        missingEnvironmentVariables: issue.observed.missingEnvironmentVariables
+          .map((variable) => ({
+            environmentVariable: variable.environmentVariable,
+            usedByRepository: true as const,
+            configuredForProduction: false as const,
+          }))
+          .sort((left, right) => left.environmentVariable.localeCompare(right.environmentVariable)),
+      };
+    case "railway-production-commit-different":
+      return {
+        localCommit: issue.observed.localCommit,
+        productionCommit: issue.observed.productionCommit,
+        relationship: issue.observed.relationship,
       };
   }
 }

@@ -47,6 +47,20 @@ export function renderHumanReport(report: VibeStateReport): string {
       ...productionReports.vercel.environment.flatMap(formatDiagnostic),
     );
   }
+  if (productionReports.railway) {
+    lines.push(
+      "",
+      "Railway Production",
+      ...productionReports.railway.diagnostics.flatMap(formatDiagnostic),
+    );
+    if (productionReports.railway.environment.length > 0) {
+      lines.push(
+        "",
+        "Railway Environment",
+        ...productionReports.railway.environment.flatMap(formatDiagnostic),
+      );
+    }
+  }
   if (productionReports.supabase) {
     lines.push(
       "",
@@ -97,7 +111,7 @@ export function renderHumanReport(report: VibeStateReport): string {
     lines.push(
       "",
       "No supported Production provider was detected.",
-      "VibeState currently supports Vercel and Supabase.",
+      "VibeState currently supports Vercel, Railway, and Supabase.",
       "Local project checks completed. Production state was not verified.",
     );
   } else if (allRequiredChecksCompleted(report)) {
@@ -120,7 +134,7 @@ function formatCoverage(report: VibeStateReport): string[] {
     return ["- No supported Production provider detected."];
   }
   const lines = report.coverage.providers.map((provider) => {
-    const label = provider.id === "vercel" ? "Vercel" : "Supabase";
+    const label = provider.id === "vercel" ? "Vercel" : provider.id === "railway" ? "Railway" : "Supabase";
     const state = provider.connected ? "connected" : "detected; checks incomplete";
     return `${provider.connected ? "+" : "?"} ${label}: ${state}`;
   });

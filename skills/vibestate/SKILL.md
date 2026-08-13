@@ -1,6 +1,6 @@
 ---
 name: vibestate
-description: Use VibeState to diagnose and safely resolve Production-state mismatches in vibe-coded applications. Use when an app works locally but fails in Production, when Vercel or Supabase environment variables, migrations, deployments, commits, or authentication URLs may differ, or when a user wants a Production fix verified. Do not use for generic code review, security scanning, lint or style work, or local-only bugs without a Production-state concern.
+description: Use VibeState to diagnose and safely resolve Production-state mismatches in vibe-coded applications. Use when an app works locally but fails in Production, when Vercel, Railway, or Supabase environment variables, migrations, deployments, commits, or authentication URLs may differ, or when a user wants a Production fix verified. Do not use for generic code review, security scanning, lint or style work, or local-only bugs without a Production-state concern.
 ---
 
 # VibeState Production Debugging
@@ -49,7 +49,7 @@ Use `--json` as the installed Skill's source of truth. Reserve `--agent` for a h
 
 - Parse stdout as the VibeState JSON document; do not infer success from prose.
 - Inspect `coverage`, `checks`, and `issues` together. An empty issue list does not prove Production health.
-- When `coverage.status` is `local-only`, explain that VibeState did not detect a currently supported Production provider. Do not tell the user to add Vercel or Supabase.
+- When `coverage.status` is `local-only`, explain that VibeState did not detect a currently supported Production provider. Do not tell the user to add Vercel, Railway, or Supabase.
 - Use `issues[].id`, `recommendedAction`, `requiresProductionWrite`, and `verification` exactly as emitted.
 - Inspect `checks` before acting. Treat `skipped` and `failed` as incomplete evidence, not a healthy result.
 - Treat authentication, permission, or network failures as an inability to complete a check.

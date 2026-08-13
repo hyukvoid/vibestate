@@ -9,6 +9,7 @@ import type {
 } from "../diagnostics/types.js";
 import type { SupabaseProductionReport } from "../providers/supabase/doctor.js";
 import type { VercelProductionReport } from "../providers/vercel/doctor.js";
+import type { RailwayProductionReport } from "../providers/railway/doctor.js";
 import {
   CROSS_PROVIDER_CAPABILITIES,
   PROVIDER_REGISTRY,
@@ -28,6 +29,7 @@ export interface CheckResult {
 
 export interface ProductionReports {
   vercel: VercelProductionReport;
+  railway?: RailwayProductionReport | undefined;
   supabase: SupabaseProductionReport | undefined;
   crossProvider: DiagnosticResult[];
 }
@@ -59,6 +61,7 @@ export interface VibeStateReport {
   productionReports: ProductionReports;
   providers: {
     vercel: ProviderState;
+    railway: ProviderState;
     supabase: ProviderState;
   };
   production: {
@@ -83,6 +86,13 @@ const CHECK_DEFINITIONS: readonly CheckDefinition[] = [
   { id: "vercel-production-deployment", provider: "vercel" },
   { id: "vercel-production-commit", provider: "vercel" },
   { id: "vercel-production-environment", provider: "vercel" },
+  { id: "railway-local-detection", provider: "railway" },
+  { id: "railway-project-connection", provider: "railway" },
+  { id: "railway-project-identity", provider: "railway" },
+  { id: "railway-service-selection", provider: "railway" },
+  { id: "railway-production-deployment", provider: "railway" },
+  { id: "railway-production-environment", provider: "railway" },
+  { id: "railway-production-commit", provider: "railway" },
   { id: "supabase-local-detection", provider: "supabase" },
   { id: "supabase-project-connection", provider: "supabase" },
   { id: "supabase-local-migration-filenames", provider: "supabase" },
@@ -98,8 +108,10 @@ export function buildVibeStateReport(
   const diagnostics = allDiagnostics(productionReports);
   const issues = diagnostics.filter(isIssue).sort(compareIssues);
   const vercelDetected = isDetected(detection, "vercel");
+  const railwayDetected = isDetected(detection, "railway");
   const supabaseDetected = isDetected(detection, "supabase") || productionReports.supabase !== undefined;
   const vercelDetectionStatus = providerDetectionStatus(detection, "vercel");
+  const railwayDetectionStatus = providerDetectionStatus(detection, "railway");
   const localSupabaseDetectionStatus = providerDetectionStatus(detection, "supabase");
   const supabaseDetectionStatus =
     productionReports.supabase && localSupabaseDetectionStatus === "not_detected"
@@ -110,6 +122,9 @@ export function buildVibeStateReport(
   );
   const supabaseConnected = diagnostics.some(
     (diagnostic) => diagnostic.id === "supabase-project-connected" && diagnostic.status === "pass",
+  );
+  const railwayConnected = diagnostics.some(
+    (diagnostic) => diagnostic.id === "railway-project-connected" && diagnostic.status === "pass",
   );
   const checkDefinitions = diagnostics.some(
     (diagnostic) => diagnostic.checkId === "supabase-production-doctor",
@@ -131,6 +146,7 @@ export function buildVibeStateReport(
       diagnostics,
       productionReports,
       vercelDetectionStatus,
+      railwayDetectionStatus,
       supabaseDetectionStatus,
     ),
   );
@@ -139,6 +155,11 @@ export function buildVibeStateReport(
       detected: vercelDetected,
       connected: vercelConnected,
       detectionStatus: vercelDetectionStatus,
+    },
+    railway: {
+      detected: railwayDetected,
+      connected: railwayConnected,
+      detectionStatus: railwayDetectionStatus,
     },
     supabase: {
       detected: supabaseDetected,
@@ -213,6 +234,8 @@ function allDiagnostics(reports: ProductionReports): DiagnosticResult[] {
   return [
     ...reports.vercel.diagnostics,
     ...reports.vercel.environment,
+    ...(reports.railway?.diagnostics ?? []),
+    ...(reports.railway?.environment ?? []),
     ...(reports.supabase?.diagnostics ?? []),
     ...(reports.supabase?.database ?? []),
     ...(reports.supabase?.auth ?? []),
@@ -225,6 +248,7 @@ function buildCheck(
   diagnostics: readonly DiagnosticResult[],
   reports: ProductionReports,
   vercelDetectionStatus: ProviderState["detectionStatus"],
+  railwayDetectionStatus: ProviderState["detectionStatus"],
   supabaseDetectionStatus: ProviderState["detectionStatus"],
 ): CheckResult {
   if (definition.id === "vercel-local-detection") {
@@ -237,7 +261,15 @@ function buildCheck(
       ? checkWithReason(definition, "failed", "local_inspection_failed")
       : { id: definition.id, provider: definition.provider, status: "completed" };
   }
+  if (definition.id === "railway-local-detection") {
+    return railwayDetectionStatus === "error"
+      ? checkWithReason(definition, "failed", "local_inspection_failed")
+      : { id: definition.id, provider: definition.provider, status: "completed" };
+  }
   if (definition.provider === "vercel" && vercelDetectionStatus === "not_detected") {
+    return checkWithReason(definition, "not_applicable", "provider_not_detected");
+  }
+  if (definition.provider === "railway" && !reports.railway) {
     return checkWithReason(definition, "not_applicable", "provider_not_detected");
   }
   if (
@@ -283,6 +315,7 @@ function buildCheck(
 
   if (
     (definition.provider === "vercel" && vercelDetectionStatus === "error") ||
+    (definition.provider === "railway" && railwayDetectionStatus === "error") ||
     (definition.provider === "supabase" && supabaseDetectionStatus === "error") ||
     (definition.provider === "cross-provider" &&
       (vercelDetectionStatus === "error" || supabaseDetectionStatus === "error"))
@@ -311,6 +344,8 @@ function upstreamUnavailableReason(
   const connectionId =
     definition.provider === "vercel"
       ? "vercel-project-connection"
+      : definition.provider === "railway"
+        ? "railway-project-connection"
       : definition.provider === "supabase"
         ? "supabase-project-connection"
         : undefined;
@@ -333,13 +368,13 @@ function isIssue(diagnostic: DiagnosticResult): diagnostic is IssueDiagnostic {
   return diagnostic.problem === true;
 }
 
-function isDetected(detection: ProjectDetection, id: "vercel" | "supabase"): boolean {
+function isDetected(detection: ProjectDetection, id: ProviderId): boolean {
   return detection.providers.some((result) => result.id === id && result.status === "detected");
 }
 
 function providerDetectionStatus(
   detection: ProjectDetection,
-  id: "vercel" | "supabase",
+  id: ProviderId,
 ): ProviderState["detectionStatus"] {
   return detection.providers.find((result) => result.id === id)?.status ?? "not_detected";
 }

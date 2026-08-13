@@ -1,6 +1,6 @@
 import type { CheckId, DiagnosticProvider } from "../diagnostics/types.js";
 
-export const SUPPORTED_PROVIDERS = ["vercel", "supabase"] as const;
+export const SUPPORTED_PROVIDERS = ["vercel", "railway", "supabase"] as const;
 export type ProviderId = (typeof SUPPORTED_PROVIDERS)[number];
 
 export type ProviderCapabilityId =
@@ -34,6 +34,15 @@ export const PROVIDER_REGISTRY: readonly ProviderDefinition[] = [
       { id: "production-environment", checkIds: ["vercel-production-environment"] },
       { id: "production-commit", checkIds: ["vercel-production-commit"] },
       { id: "production-origin", checkIds: ["vercel-production-deployment"] },
+    ],
+  },
+  {
+    id: "railway",
+    label: "Railway",
+    capabilities: [
+      { id: "production-deployment", checkIds: ["railway-production-deployment"] },
+      { id: "production-environment", checkIds: ["railway-production-environment"] },
+      { id: "production-commit", checkIds: ["railway-production-commit"] },
     ],
   },
   {

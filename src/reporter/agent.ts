@@ -71,6 +71,25 @@ const ACTION_GUIDANCE: Record<RecommendedAction, readonly string[]> = {
     "Do not remove existing allow-list entries or change unrelated Auth settings.",
     "Change only the relevant Supabase Auth URL settings and only with explicit authorization.",
   ],
+  configure_missing_railway_environment_variable: [
+    "Inspect each listed Railway environment-variable name and where the repository uses it.",
+    "Confirm the intended secure value source; if it is unavailable, report that without asking for it in chat.",
+    "Do not invent, print, or paste a secret value.",
+    "Change only the listed Railway service variables and only with explicit Production-write authorization.",
+  ],
+  review_failed_railway_deployment: [
+    "Inspect the selected Railway service and deployment history without changing it.",
+    "Confirm the intended source and failure evidence before proposing a deploy, restart, or rollback.",
+    "Do not deploy, restart, or roll back without explicit user authorization.",
+  ],
+  review_railway_commit_difference: [
+    "Inspect the local and Railway deployment commits and the intended source branch.",
+    "Do not deploy, roll back, force-push, or rewrite Git history without explicit authorization.",
+  ],
+  review_railway_project_token_mismatch: [
+    "Confirm the intended Railway project and environment before continuing.",
+    "Do not select either identity by guesswork and do not change Railway state.",
+  ],
 };
 
 export function formatAgentReport(report: VibeStateReport): string {
@@ -117,7 +136,7 @@ function formatNoIssues(report: VibeStateReport): string[] {
       "VibeState did not detect a currently supported Production provider.",
       "Local diagnostics are available, but Production state was not verified.",
       "Do not treat this as a clean Production state.",
-      "Do not configure Vercel or Supabase unless the project actually uses them.",
+      "Do not configure Vercel, Railway, or Supabase unless the project actually uses them.",
     ];
   }
   if (allRequiredChecksCompleted(report)) {

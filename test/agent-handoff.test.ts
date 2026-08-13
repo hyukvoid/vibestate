@@ -497,7 +497,7 @@ describe("JSON and agent renderers", () => {
     expect(output).not.toContain("actionable Production issue");
     expect(parsed).toMatchObject({
       schemaVersion: "1",
-      vibestateVersion: "0.6.0",
+      vibestateVersion: "0.7.0",
       projectRoot: PROJECT_ROOT,
       summary: { issueCount: 1, errorCount: 1, warningCount: 0 },
     });
@@ -812,7 +812,11 @@ describe("JSON and agent renderers", () => {
       }),
     );
 
-    expect(toJsonReportV1(report).checks.every((check) => check.status === "completed")).toBe(true);
+    expect(
+      toJsonReportV1(report).checks
+        .filter((check) => check.provider !== "railway")
+        .every((check) => check.status === "completed"),
+    ).toBe(true);
     expect(formatAgentReport(report)).toContain(
       "No Production state mismatches were found in the completed checks.",
     );
