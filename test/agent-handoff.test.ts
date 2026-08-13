@@ -497,7 +497,7 @@ describe("JSON and agent renderers", () => {
     expect(output).not.toContain("actionable Production issue");
     expect(parsed).toMatchObject({
       schemaVersion: "1",
-      vibestateVersion: "0.4.0",
+      vibestateVersion: "0.5.0",
       projectRoot: PROJECT_ROOT,
       summary: { issueCount: 1, errorCount: 1, warningCount: 0 },
     });

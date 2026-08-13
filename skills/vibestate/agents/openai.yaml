@@ -1,0 +1,4 @@
+interface:
+  display_name: "VibeState Production Doctor"
+  short_description: "Diagnose and verify Production-state mismatches"
+  default_prompt: "Use $vibestate to diagnose this Production issue, make only authorized minimal changes, and verify the result."

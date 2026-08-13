@@ -6,12 +6,13 @@ Find why your app works locally but breaks in production.
 
 VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. Production Doctors add read-only comparisons with linked Vercel and Supabase projects.
 
-The workflow is **Find -> Explain -> Handoff -> Verify**:
+The workflow is **Find -> Explain -> Handoff -> Agent Fix -> Verify**:
 
 1. Find a mismatch between repository expectations and Production state.
 2. Explain what was observed and why it may matter.
 3. Hand the verified facts and safety constraints to a coding agent.
-4. Rerun VibeState to verify the relevant Production check completes and the issue disappears.
+4. Let the agent make the smallest authorized fix for the relevant issue.
+5. Rerun VibeState to verify the relevant Production check completes and the issue disappears.
 
 > AI agents make changes. VibeState verifies actual Production state.
 
@@ -66,7 +67,43 @@ The JSON `checks` list distinguishes completed, skipped, failed, and not-applica
 
 VibeState selects a custom or stable assigned Vercel alias as the primary Production origin. It does not promote a deployment-specific URL when no assigned alias proves that the deployment is serving Production traffic. Additional aliases may remain available as machine-readable context, while the human view uses one primary origin.
 
-Agent Handoff does not call an AI API and is not a Codex Skill or MCP server. It does not auto-fix code, edit credentials, deploy, run SQL, repair migration history, or write to Production.
+Agent Handoff does not call an AI API or act as an MCP server. It does not auto-fix code, edit credentials, deploy, run SQL, repair migration history, or write to Production. v0.5 adds the optional project-level Agent Skill described below; the `--agent` output remains the manual pasteable handoff interface.
+
+## Agent Skill
+
+VibeState can be installed as a project-level coding-agent skill for Codex and Claude Code. The canonical skill lives at `skills/vibestate/` and gives both agents the same workflow:
+
+1. Find the Production mismatch by running VibeState.
+2. Explain the verified evidence without treating it as the only possible cause.
+3. Hand off the relevant stable issue and its safety constraints.
+4. Make only the minimal, authorized fix.
+5. Verify the result by rerunning VibeState and requiring both a completed check and disappearance of the stable issue ID.
+
+An installed skill uses `vibestate --json` as its structured source of truth. For a person manually copying diagnostics into another agent, use `vibestate --agent` instead.
+
+Install the skill into the current project:
+
+```bash
+vibestate skill install --target codex
+vibestate skill install --target claude
+vibestate skill install --target all
+```
+
+The targets are copied from the same canonical skill source:
+
+- `codex` installs to `.agents/skills/vibestate/`. In Codex, select the installed `vibestate` skill, or invoke `$vibestate` where direct skill selection is supported.
+- `claude` installs to `.claude/skills/vibestate/`. In Claude Code, invoke it with `/vibestate`.
+- `all` installs both project copies.
+
+The installer is intentionally conservative. Reinstalling identical content is a successful no-op. If a target `vibestate` skill differs, installation stops without overwriting it. To deliberately replace only that exact target directory, use an explicit target and `--force`:
+
+```bash
+vibestate skill install --target codex --force
+```
+
+`--force` does not modify sibling skills. The installer does not install home-directory skills, download packages, use the network, run an agent, access Production, change credentials, or perform Production writes. The skill itself also does not install VibeState or use network package execution automatically; if the executable is unavailable, it stops and asks the user to provide an installation method.
+
+For example, given “Production login is broken. Find the cause and fix it,” an agent using the skill first runs VibeState, may identify `supabase-auth-localhost`, inspects only the relevant Auth configuration, and confirms authorization before any Production setting change. After an authorized minimal change, it reruns VibeState. It reports the issue as verified resolved only when `supabase-auth-production-origin` is `completed` and `supabase-auth-localhost` is absent; a skipped or failed check remains inconclusive.
 
 ## Run locally
 
@@ -118,3 +155,4 @@ Secret values are never included in terminal, JSON, or agent output. Only allow-
 - v0.2: Vercel Production diagnostics
 - v0.3: Supabase Production and cross-provider diagnostics
 - v0.4: Agent Handoff with human, JSON, and coding-agent views
+- v0.5: Portable Agent Skill and project-level Codex/Claude installer
