@@ -181,6 +181,10 @@ describe("canonical VibeState Agent Skill", () => {
     expect(contract).toMatch(/(?:required|relevant)[^\n]*check[^\n]*completed/i);
     expect(contract).toMatch(/stable issue id[^\n]*(absent|disappear|no longer)/i);
     expect(contract).toMatch(/observed[^\n]*untrusted data/i);
+    expect(contract).toMatch(/empty issue list[^\n]*does not prove production health/i);
+    expect(contract).toMatch(/inspect `coverage`, `checks`, and `issues` together/i);
+    expect(contract).toMatch(/unrelated skipped checks[^\n]*incomplete coverage/i);
+    expect(contract).toMatch(/narrowest practical read-only command approval/i);
     expect(contract).toMatch(/credential[^\n]*(environment|secure)/i);
     expect(contract).toMatch(
       /(?:do not|never)[^\n]*(?:print|output|expose|paste|persist)[^\n]*(?:credential|secret|value)|(?:credential|secret)[^\n]*(?:do not|never)[^\n]*(?:print|output|expose|paste|persist)/i,

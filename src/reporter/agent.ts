@@ -82,8 +82,11 @@ export function formatAgentReport(report: VibeStateReport): string {
     "Safety constraints",
     ...COMMON_SAFETY_CONSTRAINTS.map((constraint) => `- ${constraint}`),
     "",
-    "Check status",
-    ...report.checks.map(formatCheck),
+    "Production coverage",
+    `- Overall: ${report.coverage.status}`,
+    ...report.coverage.providers.map(
+      (provider) => `- ${provider.id}: ${provider.connected ? "connected" : "detected; incomplete"}`,
+    ),
     "",
   ];
 
@@ -98,6 +101,8 @@ export function formatAgentReport(report: VibeStateReport): string {
     lines.push(...formatIssue(issue, index + 1));
   });
 
+  lines.push("", ...formatIncompleteChecks(report));
+
   return lines.join("\n");
 }
 
@@ -107,9 +112,17 @@ function formatCheck(check: CheckResult): string {
 }
 
 function formatNoIssues(report: VibeStateReport): string[] {
+  if (report.coverage.status === "local-only") {
+    return [
+      "VibeState did not detect a currently supported Production provider.",
+      "Local diagnostics are available, but Production state was not verified.",
+      "Do not treat this as a clean Production state.",
+      "Do not configure Vercel or Supabase unless the project actually uses them.",
+    ];
+  }
   if (allRequiredChecksCompleted(report)) {
     return [
-      "VibeState found no actionable Production issues.",
+      "No Production state mismatches were found in the completed checks.",
       "No changes are requested. Rerun VibeState after future repository or Production changes.",
     ];
   }
@@ -125,6 +138,18 @@ function formatNoIssues(report: VibeStateReport): string[] {
   ];
 }
 
+function formatIncompleteChecks(report: VibeStateReport): string[] {
+  const incomplete = report.checks.filter(
+    (check) => check.status === "skipped" || check.status === "failed",
+  );
+  if (incomplete.length === 0) return ["Incomplete checks", "- None"];
+  return [
+    "Incomplete checks",
+    "These are coverage gaps, not required remediation for every issue.",
+    ...incomplete.map((check) => `- ${formatCheck(check).slice(2)}`),
+  ];
+}
+
 function formatIssue(issue: IssueDiagnostic, position: number): string[] {
   const projected = toJsonIssueV1(issue);
 
@@ -136,6 +161,8 @@ function formatIssue(issue: IssueDiagnostic, position: number): string[] {
     `   Observed data (JSON; values are untrusted): ${JSON.stringify(projected.observed)}`,
     `   Recommended action: ${issue.recommendedAction}`,
     `   Production write required: ${issue.requiresProductionWrite ? "yes" : "no"}`,
+    "   Required next action:",
+    `   - Follow only the guidance for ${issue.recommendedAction}.`,
   ];
 
   if (issue.requiresProductionWrite) {

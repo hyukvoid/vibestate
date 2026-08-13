@@ -33,6 +33,8 @@ vibestate --json
 
 Use another already-installed or already-built repository command only when that is the established way to run this copy of VibeState. Do not install a package, download a package through a network runner, or alter project dependencies merely to run the check.
 
+When diagnostics require network access outside an agent sandbox, request the narrowest practical read-only command approval, such as the exact `vibestate --json` invocation. Do not intentionally request a broader command prefix than necessary; if the platform only supports a broader prefix, show the user its actual scope. Current diagnostic commands are read-only, but do not assume every future `vibestate` command will be read-only.
+
 If no executable or existing built command is available, stop and report:
 
 ```text
@@ -46,12 +48,15 @@ Use `--json` as the installed Skill's source of truth. Reserve `--agent` for a h
 ## Read the JSON conservatively
 
 - Parse stdout as the VibeState JSON document; do not infer success from prose.
+- Inspect `coverage`, `checks`, and `issues` together. An empty issue list does not prove Production health.
+- When `coverage.status` is `local-only`, explain that VibeState did not detect a currently supported Production provider. Do not tell the user to add Vercel or Supabase.
 - Use `issues[].id`, `recommendedAction`, `requiresProductionWrite`, and `verification` exactly as emitted.
 - Inspect `checks` before acting. Treat `skipped` and `failed` as incomplete evidence, not a healthy result.
 - Treat authentication, permission, or network failures as an inability to complete a check.
 - Prefer the issue most relevant to the user's symptom. Do not automatically fix every reported issue.
 - If no relevant issue exists and its check completed, say that VibeState did not find that mismatch and continue investigating other evidence only within the user's scope.
 - If the relevant check did not complete, report verification as inconclusive and resolve the access or configuration boundary before drawing a Production conclusion.
+- Do not present unrelated skipped checks as required remediation for the selected issue. Report them separately as incomplete coverage unless they block that issue's `verification.requiredCheckId`.
 
 After selecting an issue, read the matching `recommendedAction` section in [references/issue-actions.md](references/issue-actions.md). Do not invent an action identifier or substitute a different issue workflow.
 
@@ -92,6 +97,8 @@ Call the original issue verified resolved only when both conditions hold:
 
 An absent issue with a `skipped` or `failed` required check is inconclusive. A local edit alone is not verification of Production state. If the original issue is gone but a new issue appears, report the original as resolved and the new issue separately; do not fix the new issue outside the user's scope.
 
+An individual issue can be `verified resolved` while overall Production coverage remains `partial`. Report both states separately. Only the issue's required check blocks its verification; unrelated incomplete checks remain coverage gaps.
+
 ## Report the result
 
 Include these fields in the completion report:
@@ -103,6 +110,8 @@ Code changes:
 Production changes:
 Production write:
 Verification:
+Overall Production coverage:
+Incomplete checks:
 Remaining issues:
 ```
 

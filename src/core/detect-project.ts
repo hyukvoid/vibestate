@@ -6,6 +6,7 @@ import { detectNode } from "../detectors/node.js";
 import { detectSupabase } from "../detectors/supabase.js";
 import { detectVercel } from "../detectors/vercel.js";
 import type { DetectionId, DetectionResult, ProjectDetection } from "./types.js";
+import { PROVIDER_REGISTRY } from "./provider-capabilities.js";
 
 type Detector = { id: DetectionId; label: string; run: (rootPath: string) => Promise<DetectionResult> };
 
@@ -15,10 +16,12 @@ const projectDetectors: Detector[] = [
   { id: "git", label: "Git", run: detectGit },
 ];
 
-const providerDetectors: Detector[] = [
-  { id: "supabase", label: "Supabase", run: detectSupabase },
-  { id: "vercel", label: "Vercel", run: detectVercel },
-];
+const providerRuns = { vercel: detectVercel, supabase: detectSupabase } as const;
+const providerDetectors: Detector[] = PROVIDER_REGISTRY.map((provider) => ({
+  id: provider.id,
+  label: provider.label,
+  run: providerRuns[provider.id],
+}));
 
 export async function detectProject(rootPath: string): Promise<ProjectDetection> {
   const resolvedRoot = path.resolve(rootPath);

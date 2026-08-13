@@ -5,6 +5,11 @@ import type {
   IssueObservedById,
 } from "../diagnostics/types.js";
 import { VIBESTATE_VERSION } from "../version.js";
+import type {
+  CoverageStatus,
+  ProviderCoverage,
+} from "../core/report.js";
+import type { CrossProviderCapabilityId } from "../core/provider-capabilities.js";
 
 export interface JsonReportV1 {
   schemaVersion: "1";
@@ -14,6 +19,11 @@ export interface JsonReportV1 {
     issueCount: number;
     errorCount: number;
     warningCount: number;
+  };
+  coverage: {
+    status: CoverageStatus;
+    providers: ProviderCoverage[];
+    crossProviderCapabilities: CrossProviderCapabilityId[];
   };
   providers: {
     vercel: {
@@ -77,6 +87,16 @@ export function toJsonReportV1(report: VibeStateReport): JsonReportV1 {
       issueCount: issues.length,
       errorCount: issues.filter((issue) => issue.severity === "error").length,
       warningCount: issues.filter((issue) => issue.severity === "warning").length,
+    },
+    coverage: {
+      status: report.coverage.status,
+      providers: report.coverage.providers.map((provider) => ({
+        id: provider.id,
+        detected: true,
+        connected: provider.connected,
+        capabilities: [...provider.capabilities],
+      })),
+      crossProviderCapabilities: [...report.coverage.crossProviderCapabilities],
     },
     providers: {
       vercel: {

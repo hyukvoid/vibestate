@@ -9,6 +9,13 @@ import type {
 } from "../diagnostics/types.js";
 import type { SupabaseProductionReport } from "../providers/supabase/doctor.js";
 import type { VercelProductionReport } from "../providers/vercel/doctor.js";
+import {
+  CROSS_PROVIDER_CAPABILITIES,
+  PROVIDER_REGISTRY,
+  type CrossProviderCapabilityId,
+  type ProviderCapabilityId,
+  type ProviderId,
+} from "./provider-capabilities.js";
 
 export type CheckStatus = "completed" | "skipped" | "failed" | "not_applicable";
 
@@ -31,6 +38,21 @@ export interface ProviderState {
   detectionStatus: "detected" | "not_detected" | "error";
 }
 
+export type CoverageStatus = "complete" | "partial" | "local-only";
+
+export interface ProviderCoverage {
+  id: ProviderId;
+  detected: true;
+  connected: boolean;
+  capabilities: ProviderCapabilityId[];
+}
+
+export interface ProductionCoverage {
+  status: CoverageStatus;
+  providers: ProviderCoverage[];
+  crossProviderCapabilities: CrossProviderCapabilityId[];
+}
+
 export interface VibeStateReport {
   projectRoot: string;
   detection: ProjectDetection;
@@ -47,6 +69,7 @@ export interface VibeStateReport {
   };
   checks: CheckResult[];
   issues: IssueDiagnostic[];
+  coverage: ProductionCoverage;
 }
 
 interface CheckDefinition {
@@ -75,9 +98,13 @@ export function buildVibeStateReport(
   const diagnostics = allDiagnostics(productionReports);
   const issues = diagnostics.filter(isIssue).sort(compareIssues);
   const vercelDetected = isDetected(detection, "vercel");
-  const supabaseDetected = isDetected(detection, "supabase");
+  const supabaseDetected = isDetected(detection, "supabase") || productionReports.supabase !== undefined;
   const vercelDetectionStatus = providerDetectionStatus(detection, "vercel");
-  const supabaseDetectionStatus = providerDetectionStatus(detection, "supabase");
+  const localSupabaseDetectionStatus = providerDetectionStatus(detection, "supabase");
+  const supabaseDetectionStatus =
+    productionReports.supabase && localSupabaseDetectionStatus === "not_detected"
+      ? "detected"
+      : localSupabaseDetectionStatus;
   const vercelConnected = diagnostics.some(
     (diagnostic) => diagnostic.id === "vercel-project-connected" && diagnostic.status === "pass",
   );
@@ -98,45 +125,88 @@ export function buildVibeStateReport(
     ? [...vercelContext.aliases]
     : vercelContext.productionOrigins.filter((origin) => origin !== primaryOrigin);
 
+  const checks = checkDefinitions.map((definition) =>
+    buildCheck(
+      definition,
+      diagnostics,
+      productionReports,
+      vercelDetectionStatus,
+      supabaseDetectionStatus,
+    ),
+  );
+  const providers = {
+    vercel: {
+      detected: vercelDetected,
+      connected: vercelConnected,
+      detectionStatus: vercelDetectionStatus,
+    },
+    supabase: {
+      detected: supabaseDetected,
+      connected: supabaseConnected,
+      detectionStatus: supabaseDetectionStatus,
+    },
+  };
+
   return {
     projectRoot: detection.rootPath,
     detection,
     productionReports,
-    providers: {
-      vercel: {
-        detected: vercelDetected,
-        connected: vercelConnected,
-        detectionStatus: vercelDetectionStatus,
-      },
-      supabase: {
-        detected: supabaseDetected,
-        connected: supabaseConnected,
-        detectionStatus: supabaseDetectionStatus,
-      },
-    },
+    providers,
     production: {
       vercel: {
         primaryOrigin,
         aliases: [...new Set(aliases)].sort((left, right) => left.localeCompare(right)),
       },
     },
-    checks: checkDefinitions.map((definition) =>
-      buildCheck(
-        definition,
-        diagnostics,
-        productionReports,
-        vercelDetectionStatus,
-        supabaseDetectionStatus,
-      ),
-    ),
+    checks,
     issues,
+    coverage: buildCoverage(providers, checks),
   };
 }
 
 export function allRequiredChecksCompleted(report: VibeStateReport): boolean {
-  return report.checks.every(
-    (check) => check.status === "completed" || check.status === "not_applicable",
+  return report.coverage.status === "complete";
+}
+
+function buildCoverage(
+  providers: VibeStateReport["providers"],
+  checks: readonly CheckResult[],
+): ProductionCoverage {
+  const detectedProviders = PROVIDER_REGISTRY.filter(
+    (definition) => providers[definition.id].detected,
+  ).map((definition) => ({
+    id: definition.id,
+    detected: true as const,
+    connected: providers[definition.id].connected,
+    capabilities: definition.capabilities.map((capability) => capability.id as ProviderCapabilityId),
+  }));
+
+  if (detectedProviders.length === 0) {
+    return { status: "local-only", providers: [], crossProviderCapabilities: [] };
+  }
+
+  const bothDetected = providers.vercel.detected && providers.supabase.detected;
+  const relevantCheckIds = new Set(
+    PROVIDER_REGISTRY.filter((definition) => providers[definition.id].detected)
+      .flatMap((definition) => definition.capabilities)
+      .flatMap((capability) => capability.checkIds),
   );
+  if (bothDetected) {
+    for (const capability of CROSS_PROVIDER_CAPABILITIES) {
+      for (const checkId of capability.checkIds) relevantCheckIds.add(checkId);
+    }
+  }
+  const complete = [...relevantCheckIds].every(
+    (checkId) => checks.find((check) => check.id === checkId)?.status === "completed",
+  );
+
+  return {
+    status: complete ? "complete" : "partial",
+    providers: detectedProviders,
+    crossProviderCapabilities: bothDetected
+      ? CROSS_PROVIDER_CAPABILITIES.map((capability) => capability.id as CrossProviderCapabilityId)
+      : [],
+  };
 }
 
 function allDiagnostics(reports: ProductionReports): DiagnosticResult[] {

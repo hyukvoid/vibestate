@@ -26,6 +26,17 @@ The workflow is **Find -> Explain -> Handoff -> Agent Fix -> Verify**:
 
 Next.js and Vercel are detected independently. A Next.js project is not assumed to use Vercel.
 
+## Supported Production Providers
+
+VibeState currently supports Vercel and Supabase as independent provider adapters. VibeState Core is provider-capability based: using both providers is not required.
+
+- **Vercel + Supabase:** provider-specific checks plus eligible cross-provider Auth origin comparison
+- **Vercel only:** Vercel deployment, environment, commit, and origin checks
+- **Supabase only:** Supabase migration and Auth configuration checks
+- **Other stack:** local diagnostics remain available; Production provider coverage is reported as unsupported, not broken
+
+Reports separate actionable issues from diagnostic coverage. `complete` means checks for the detected supported providers completed, `partial` means some detected-provider checks were skipped or failed, and `local-only` means no supported Production provider was detected. An empty issue list never proves that all Production state is healthy.
+
 ## Vercel Production diagnostics
 
 v0.2 supports:
@@ -64,6 +75,10 @@ npx vibestate --agent
 - `--agent` creates deterministic, pasteable instructions for a coding agent. It includes only verified facts, asks the agent to inspect before changing anything, marks possible Production writes, and requires a VibeState rerun.
 
 The JSON `checks` list distinguishes completed, skipped, failed, and not-applicable checks. A skipped or failed check is incomplete evidence, not a healthy Production result. An issue is verified as resolved only when its required check completes and its stable issue ID is absent.
+
+The additive JSON `coverage` field lists detected providers and their deterministic capabilities. Cross-provider capabilities appear only when both required providers are detected. Existing schema version `"1"`, checks, and stable issue shapes remain unchanged.
+
+Provider-specific issue IDs keep their provider namespace (`vercel-...` or `supabase-...`). Cross-provider diagnostics retain `provider: "cross-provider"` rather than being assigned to one adapter. Vercel remains responsible for representative Production-origin selection, while Supabase remains responsible for migration-history semantics; Core consumes only their declared capabilities and diagnostics.
 
 VibeState selects a custom or stable assigned Vercel alias as the primary Production origin. It does not promote a deployment-specific URL when no assigned alias proves that the deployment is serving Production traffic. Additional aliases may remain available as machine-readable context, while the human view uses one primary origin.
 
@@ -156,3 +171,6 @@ Secret values are never included in terminal, JSON, or agent output. Only allow-
 - v0.3: Supabase Production and cross-provider diagnostics
 - v0.4: Agent Handoff with human, JSON, and coding-agent views
 - v0.5: Portable Agent Skill and project-level Codex/Claude installer
+- v0.6: Provider capability registry and Production coverage model
+
+Future provider adapters may cover other deployment, database, backend, and authentication services. The roadmap does not promise a specific provider or release.

@@ -497,7 +497,7 @@ describe("JSON and agent renderers", () => {
     expect(output).not.toContain("actionable Production issue");
     expect(parsed).toMatchObject({
       schemaVersion: "1",
-      vibestateVersion: "0.5.0",
+      vibestateVersion: "0.6.0",
       projectRoot: PROJECT_ROOT,
       summary: { issueCount: 1, errorCount: 1, warningCount: 0 },
     });
@@ -610,7 +610,7 @@ describe("JSON and agent renderers", () => {
 
     expect(json.issues).toEqual([]);
     expect(json.summary).toEqual({ issueCount: 0, errorCount: 0, warningCount: 0 });
-    expect(agent).toContain("VibeState found no actionable Production issues.");
+    expect(agent).toContain("No Production state mismatches were found in the completed checks.");
     expect(agent).toContain("No changes are requested.");
     expect(agent).not.toContain("Do not treat this as a clean Production state");
   });
@@ -814,7 +814,7 @@ describe("JSON and agent renderers", () => {
 
     expect(toJsonReportV1(report).checks.every((check) => check.status === "completed")).toBe(true);
     expect(formatAgentReport(report)).toContain(
-      "VibeState found no actionable Production issues.",
+      "No Production state mismatches were found in the completed checks.",
     );
   });
 

@@ -22,9 +22,17 @@ export function renderHumanReport(report: VibeStateReport): string {
     "Providers",
     ...detection.providers.flatMap(formatResult),
     "",
-    "Vercel Production",
-    ...productionReports.vercel.diagnostics.flatMap(formatDiagnostic),
+    "Production coverage",
+    ...formatCoverage(report),
   ];
+
+  if (report.providers.vercel.detected) {
+    lines.push(
+      "",
+      "Vercel Production",
+      ...productionReports.vercel.diagnostics.flatMap(formatDiagnostic),
+    );
+  }
 
   if (report.production.vercel.primaryOrigin) {
     lines.push("", `Vercel Production: ${report.production.vercel.primaryOrigin}`);
@@ -68,11 +76,32 @@ export function renderHumanReport(report: VibeStateReport): string {
     );
   }
 
+  const incompleteChecks = report.checks.filter(
+    (check) => check.status === "skipped" || check.status === "failed",
+  );
+  if (incompleteChecks.length > 0) {
+    lines.push(
+      "",
+      "Incomplete checks",
+      ...incompleteChecks.map(
+        (check) =>
+          `? ${check.id}${check.reason === undefined ? "" : `: ${check.reason}`}`,
+      ),
+    );
+  }
+
   if (report.issues.length > 0) {
     const count = report.issues.length;
     lines.push("", `${count} actionable Production ${count === 1 ? "issue" : "issues"} found.`);
+  } else if (report.coverage.status === "local-only") {
+    lines.push(
+      "",
+      "No supported Production provider was detected.",
+      "VibeState currently supports Vercel and Supabase.",
+      "Local project checks completed. Production state was not verified.",
+    );
   } else if (allRequiredChecksCompleted(report)) {
-    lines.push("", "VibeState found no actionable Production issues.");
+    lines.push("", "No Production state mismatches were found in the completed checks.");
   } else {
     const incompleteCount = report.checks.filter(
       (check) => check.status === "skipped" || check.status === "failed",
@@ -84,6 +113,21 @@ export function renderHumanReport(report: VibeStateReport): string {
     );
   }
   return lines.join("\n");
+}
+
+function formatCoverage(report: VibeStateReport): string[] {
+  if (report.coverage.status === "local-only") {
+    return ["- No supported Production provider detected."];
+  }
+  const lines = report.coverage.providers.map((provider) => {
+    const label = provider.id === "vercel" ? "Vercel" : "Supabase";
+    const state = provider.connected ? "connected" : "detected; checks incomplete";
+    return `${provider.connected ? "+" : "?"} ${label}: ${state}`;
+  });
+  if (report.coverage.crossProviderCapabilities.length > 0) {
+    lines.push("+ Cross-provider comparison available");
+  }
+  return lines;
 }
 
 export function formatTerminalReport(
