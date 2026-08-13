@@ -3,7 +3,11 @@ import {
   compareMigrations,
   diagnoseInvalidMigrationFilenames,
 } from "../../diagnostics/migrations.js";
-import type { DiagnosticResult } from "../../diagnostics/types.js";
+import type {
+  CheckId,
+  CheckReason,
+  DiagnosticResult,
+} from "../../diagnostics/types.js";
 import { SupabaseApiClient, SupabaseApiError } from "./client.js";
 import { readLocalSupabaseMigrations } from "./migrations.js";
 import { discoverSupabaseProjectRef } from "./project-ref.js";
@@ -35,11 +39,19 @@ export async function runSupabaseProductionDoctor(
     const project = await client.getProject(projectRef);
     projectName = project.name;
   } catch (error) {
-    return report(apiFailureDiagnostic("supabase-project-access", error, "production"));
+    return report(
+      apiFailureDiagnostic(
+        "supabase-project-access",
+        "supabase-project-connection",
+        error,
+        "production",
+      ),
+    );
   }
 
   const connected: DiagnosticResult = {
     id: "supabase-project-connected",
+    checkId: "supabase-project-connection",
     provider: "supabase",
     section: "production",
     status: "pass",
@@ -77,20 +89,25 @@ async function diagnoseMigrations(
   if (local.status === "rejected") {
     diagnostics.push({
       id: "supabase-local-migrations",
+      checkId: "supabase-production-migrations",
       provider: "supabase",
       section: "database",
       status: "error",
+      reason: "local_inspection_failed",
       title: "Local Supabase migration filenames could not be inspected.",
     });
   }
   if (remote.status === "rejected") {
     diagnostics.push(
-      apiFailureDiagnostic("supabase-production-migrations", remote.reason, "database"),
+      apiFailureDiagnostic(
+        "supabase-production-migrations",
+        "supabase-production-migrations",
+        remote.reason,
+        "database",
+      ),
     );
     if (local.status === "fulfilled") {
-      diagnostics.push(
-        ...diagnoseInvalidMigrationFilenames(local.value.invalidFileNames),
-      );
+      diagnostics.push(...diagnoseInvalidMigrationFilenames(local.value.invalidFileNames));
     }
   }
   if (local.status === "fulfilled" && remote.status === "fulfilled") {
@@ -106,19 +123,27 @@ interface AuthDiagnosis {
   context: SupabaseProductionContext;
 }
 
-async function diagnoseAuth(
-  client: SupabaseClient,
-  projectRef: string,
-): Promise<AuthDiagnosis> {
+async function diagnoseAuth(client: SupabaseClient, projectRef: string): Promise<AuthDiagnosis> {
   try {
     const config = await client.getAuthConfig(projectRef);
     return {
-      diagnostics: [],
+      diagnostics: [
+        {
+          id: "supabase-auth-config-read",
+          checkId: "supabase-auth-config",
+          provider: "supabase",
+          section: "auth",
+          status: "pass",
+          title: "Supabase Auth URL configuration was read.",
+        },
+      ],
       context: { siteUrl: config.siteUrl, redirectUrls: config.redirectAllowList },
     };
   } catch (error) {
     return {
-      diagnostics: [apiFailureDiagnostic("supabase-auth-config", error, "auth")],
+      diagnostics: [
+        apiFailureDiagnostic("supabase-auth-config", "supabase-auth-config", error, "auth"),
+      ],
       context: emptyContext(),
     };
   }
@@ -140,9 +165,11 @@ function emptyContext(): SupabaseProductionContext {
 function projectNotLinkedDiagnostic(): DiagnosticResult {
   return {
     id: "supabase-project-link",
+    checkId: "supabase-project-connection",
     provider: "supabase",
     section: "production",
     status: "skipped",
+    reason: "project_not_linked",
     title: "Supabase Production project is not linked.",
     message: "VibeState found Supabase locally but could not determine the Production project ref.",
     fix: "Set SUPABASE_PROJECT_REF or link the project with the Supabase CLI.",
@@ -152,9 +179,11 @@ function projectNotLinkedDiagnostic(): DiagnosticResult {
 function projectLinkErrorDiagnostic(): DiagnosticResult {
   return {
     id: "supabase-project-link",
+    checkId: "supabase-project-connection",
     provider: "supabase",
     section: "production",
     status: "error",
+    reason: "project_link_invalid",
     title: "Supabase project link metadata could not be read.",
     fix: "Set SUPABASE_PROJECT_REF or repair the existing Supabase CLI link.",
   };
@@ -166,9 +195,11 @@ function authenticationRequiredDiagnostic(
 ): DiagnosticResult {
   return {
     id: "supabase-authentication",
+    checkId: "supabase-project-connection",
     provider: "supabase",
     section: "production",
     status: "skipped",
+    reason: "authentication_missing",
     title: "Supabase authentication is not configured.",
     evidence: [
       `Project ref: ${projectRef}`,
@@ -180,6 +211,7 @@ function authenticationRequiredDiagnostic(
 
 function apiFailureDiagnostic(
   id: string,
+  checkId: CheckId,
   error: unknown,
   section: DiagnosticResult["section"],
 ): DiagnosticResult {
@@ -187,9 +219,11 @@ function apiFailureDiagnostic(
     if (error.kind === "authentication") {
       return {
         id,
+        checkId,
         provider: "supabase",
         section,
         status: "error",
+        reason: "authentication_failed",
         title: "Supabase authentication failed.",
         fix: "Check SUPABASE_ACCESS_TOKEN.",
       };
@@ -197,22 +231,26 @@ function apiFailureDiagnostic(
     if (error.kind === "access") {
       return {
         id,
+        checkId,
         provider: "supabase",
         section,
         status: "error",
+        reason: "access_denied",
         title: "The current Supabase token cannot read this project configuration.",
         message:
           section === "database"
-            ? "Migration history access may require additional Supabase Management API permissions."
+            ? "Migration history access may require selected-partner access and additional Management API permissions."
             : "Review the token's project access and read permissions.",
       };
     }
     if (error.kind === "not_found") {
       return {
         id,
+        checkId,
         provider: "supabase",
         section,
         status: "error",
+        reason: "project_not_found",
         title: "The Supabase project could not be found.",
         fix: "Check SUPABASE_PROJECT_REF.",
       };
@@ -220,21 +258,31 @@ function apiFailureDiagnostic(
     if (error.kind === "rate_limit") {
       return {
         id,
+        checkId,
         provider: "supabase",
         section,
         status: "error",
+        reason: "provider_unavailable",
         title: "Supabase API rate limit reached.",
-        message: "Production checks were skipped.",
+        message: "Production checks were not completed.",
       };
     }
   }
 
   return {
     id,
+    checkId,
     provider: "supabase",
     section,
     status: "error",
+    reason: unavailableReason(checkId),
     title: "Supabase could not be reached.",
-    message: "Production checks were skipped.",
+    message: "Production checks were not completed.",
   };
+}
+
+function unavailableReason(checkId: CheckId): CheckReason {
+  if (checkId === "supabase-production-migrations") return "migration_history_unavailable";
+  if (checkId === "supabase-auth-config") return "auth_config_unavailable";
+  return "provider_unavailable";
 }

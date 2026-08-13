@@ -85,8 +85,20 @@ describe("Vercel Production environment comparison", () => {
       { key: "B", target: ["preview"] },
       { key: "C", target: "production" },
     ]);
-    expect(diagnostics.filter((result) => result.status === "warning").map((result) => result.title)).toEqual([
-      "B is missing from Vercel Production.",
+    expect(diagnostics).toEqual([
+      expect.objectContaining({
+        id: "vercel-env-missing",
+        status: "error",
+        observed: {
+          missingEnvironmentVariables: [
+            {
+              environmentVariable: "B",
+              usedByRepository: true,
+              configuredForProduction: false,
+            },
+          ],
+        },
+      }),
     ]);
   });
 });
@@ -103,10 +115,10 @@ describe("Production commit comparison", () => {
     const local = "b".repeat(40);
     const production = "a".repeat(40);
     await expect(compareGitCommits("ignored", local, production, async () => true)).resolves.toMatchObject({
-      title: "Production is behind your local repository.",
+      title: "Vercel Production is running an older Git commit.",
     });
     await expect(compareGitCommits("ignored", local, production, async () => false)).resolves.toMatchObject({
-      title: "Production is running a different Git commit.",
+      title: "Vercel Production is running a different Git commit.",
     });
   });
 });
@@ -138,7 +150,7 @@ describe("Vercel Production origin context", () => {
     expect(result.diagnostics).toContainEqual(
       expect.objectContaining({
         status: "skipped",
-        title: "Production deployment was found, but its Git commit could not be determined.",
+        title: "The Production deployment Git commit could not be determined.",
       }),
     );
   });

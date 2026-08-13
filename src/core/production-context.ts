@@ -1,5 +1,7 @@
 export interface VercelProductionContext {
   productionOrigins: string[];
+  primaryOrigin?: string;
+  aliases?: string[];
 }
 
 export interface SupabaseProductionContext {

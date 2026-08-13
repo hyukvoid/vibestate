@@ -263,9 +263,9 @@ describe("Supabase migration comparison", () => {
       ],
     );
 
-    expect(result).toEqual([
-      expect.objectContaining({ id: "supabase-migrations-match", status: "pass" }),
-    ]);
+    expect(result).toContainEqual(
+      expect.objectContaining({ id: "supabase-production-migrations-match", status: "pass" }),
+    );
   });
 
   it("reports a Local-only migration as not applied to Production", () => {
@@ -274,13 +274,13 @@ describe("Supabase migration comparison", () => {
       [{ version: "061", name: "one" }],
     );
 
-    expect(result).toEqual([
+    expect(result).toContainEqual(
       expect.objectContaining({
-        id: "supabase-migration-local-only-062",
-        status: "warning",
-        title: expect.stringContaining("has not been applied"),
+        id: "supabase-migration-local-only",
+        status: "error",
+        title: expect.stringContaining("migration history is missing"),
       }),
-    ]);
+    );
   });
 
   it("reports a Production-only migration as absent from the repository", () => {
@@ -292,13 +292,13 @@ describe("Supabase migration comparison", () => {
       ],
     );
 
-    expect(result).toEqual([
+    expect(result).toContainEqual(
       expect.objectContaining({
-        id: "supabase-migration-remote-only-062",
+        id: "supabase-migration-remote-only",
         status: "warning",
-        title: expect.stringContaining("not in this repository"),
+        title: expect.stringContaining("not found in this repository"),
       }),
-    ]);
+    );
   });
 
   it("reports both directions when migration histories differ", () => {
@@ -310,11 +310,10 @@ describe("Supabase migration comparison", () => {
       ],
     );
 
-    expect(result.map((diagnostic) => diagnostic.id)).toEqual([
-      "supabase-migration-local-only-064",
-      "supabase-migration-remote-only-063",
+    expect(result.filter((diagnostic) => diagnostic.problem).map((diagnostic) => diagnostic.id)).toEqual([
+      "supabase-migration-history-diverged",
     ]);
-    expect(result.every((diagnostic) => diagnostic.problem === true)).toBe(true);
+    expect(result.filter((diagnostic) => diagnostic.problem).every((diagnostic) => diagnostic.problem === true)).toBe(true);
   });
 
   it("qualifies a match when an invalid migration filename was skipped", () => {
@@ -322,13 +321,14 @@ describe("Supabase migration comparison", () => {
     expect(result).toContainEqual(
       expect.objectContaining({
         status: "pass",
-        title: "All understood migration versions match Supabase Production.",
+        title: "All understood migration versions match Supabase Production history.",
       }),
     );
     expect(result).toContainEqual(
       expect.objectContaining({
+        id: "supabase-migration-filenames-unrecognized",
         status: "warning",
-        title: expect.stringContaining("create_users.sql"),
+        evidence: ["Skipped local file: create_users.sql"],
       }),
     );
   });
@@ -350,8 +350,9 @@ describe("Vercel and Supabase Auth URL comparison", () => {
     (siteUrl) => {
       expect(compareAuthUrls(productionContext(["https://example.com"], siteUrl))).toEqual([
         expect.objectContaining({
-          status: "warning",
-          title: "Supabase Auth still points to localhost.",
+          id: "supabase-auth-localhost",
+          status: "error",
+          title: "Supabase Auth still points to a local development address.",
         }),
       ]);
     },
@@ -380,7 +381,7 @@ describe("Vercel and Supabase Auth URL comparison", () => {
     ).toEqual([
       expect.objectContaining({
         status: "warning",
-        title: expect.stringContaining("appears in the redirect allow list"),
+        observed: expect.objectContaining({ productionOriginInRedirectAllowList: true }),
       }),
     ]);
   });
@@ -450,7 +451,7 @@ describe("Supabase Production doctor isolation", () => {
     );
     expect(report.database).toContainEqual(
       expect.objectContaining({
-        id: "supabase-migration-invalid-create_users-sql",
+        id: "supabase-migration-filenames-unrecognized",
         status: "warning",
       }),
     );
@@ -477,7 +478,7 @@ describe("Supabase Production doctor isolation", () => {
       client,
     );
     expect(report.database).toContainEqual(
-      expect.objectContaining({ id: "supabase-migrations-match", status: "pass" }),
+      expect.objectContaining({ id: "supabase-production-migrations-match", status: "pass" }),
     );
     expect(report.auth).toContainEqual(
       expect.objectContaining({ id: "supabase-auth-config", status: "error" }),

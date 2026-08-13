@@ -1,36 +1,58 @@
-import type { ProductionContext } from "../core/production-context.js";
-import type { DiagnosticResult } from "./types.js";
+import type { ProductionContext, VercelProductionContext } from "../core/production-context.js";
+import { issueVerification, type CheckReason, type DiagnosticResult } from "./types.js";
+
+const CHECK_ID = "supabase-auth-production-origin" as const;
 
 export function compareAuthUrls(context: ProductionContext): DiagnosticResult[] {
   if (!context.vercel || !context.supabase) {
-    return [skippedDiagnostic("Vercel or Supabase Production information is unavailable.")];
+    return [
+      skippedDiagnostic(
+        "Vercel or Supabase Production information is unavailable.",
+        "provider_context_unavailable",
+      ),
+    ];
   }
 
-  const productionOrigins = unique(
-    context.vercel.productionOrigins
-      .map(normalizeProductionOrigin)
-      .filter((origin): origin is string => origin !== undefined),
-  );
+  const productionOrigins = confirmedProductionOrigins(context.vercel);
   if (productionOrigins.length === 0) {
-    return [skippedDiagnostic("A Vercel Production URL could not be determined.")];
+    return [
+      skippedDiagnostic(
+        "A confirmed Vercel Production origin could not be determined.",
+        "production_origin_unavailable",
+      ),
+    ];
   }
+  const primaryProductionOrigin = productionOrigins[0] as string;
 
   const siteUrl = context.supabase.siteUrl?.trim();
   if (!siteUrl) {
-    return [skippedDiagnostic("The Supabase Auth Site URL is unavailable.")];
+    return [
+      skippedDiagnostic("The Supabase Auth Site URL is unavailable.", "site_url_unavailable"),
+    ];
   }
 
   const normalizedSiteUrl = normalizeHttpOrigin(siteUrl);
   if (!normalizedSiteUrl) {
     return [
       {
-        id: "supabase-auth-production-url",
+        id: "supabase-auth-site-url-invalid",
+        checkId: CHECK_ID,
         provider: "cross-provider",
         section: "auth",
-        status: "warning",
-        title: "Supabase Auth Site URL could not be understood.",
-        evidence: [`Supabase Site URL: ${siteUrl}`],
-        fix: "Review the Supabase Auth URL Configuration.",
+        status: "error",
+        severity: "error",
+        confidence: "high",
+        title: "Supabase Auth Site URL is not a valid web address.",
+        explanation:
+          "The configured Site URL could not be parsed as an HTTP or HTTPS origin, so login fallback destinations may not work as intended.",
+        message: "The original value is intentionally hidden.",
+        observed: {
+          supabaseSiteUrlPresent: true,
+          parseableHttpOrigin: false,
+        },
+        recommendedAction: "configure_valid_supabase_site_url",
+        requiresProductionWrite: true,
+        verification: issueVerification("supabase-auth-site-url-invalid", CHECK_ID),
         problem: true,
       },
     ];
@@ -39,11 +61,12 @@ export function compareAuthUrls(context: ProductionContext): DiagnosticResult[] 
   if (productionOrigins.includes(normalizedSiteUrl.origin)) {
     return [
       {
-        id: "supabase-auth-production-url",
+        id: "supabase-auth-production-origin-match",
+        checkId: CHECK_ID,
         provider: "cross-provider",
         section: "auth",
         status: "pass",
-        title: "Supabase Auth Site URL matches Vercel Production.",
+        title: "Supabase Auth Site URL matches an assigned Vercel Production origin.",
         evidence: [
           `Vercel Production: ${normalizedSiteUrl.origin}`,
           `Supabase Site URL: ${normalizedSiteUrl.origin}`,
@@ -52,58 +75,67 @@ export function compareAuthUrls(context: ProductionContext): DiagnosticResult[] 
     ];
   }
 
+  const siteOrigin = normalizedSiteUrl.origin;
   const evidence = [
-    ...productionOrigins.map((origin) => `Vercel Production: ${origin}`),
-    `Supabase Site URL: ${normalizedSiteUrl.origin}`,
+    `Vercel Production: ${primaryProductionOrigin}`,
+    `Supabase Site URL: ${siteOrigin}`,
   ];
   if (isLocalhost(normalizedSiteUrl.hostname)) {
     return [
       {
-        id: "supabase-auth-production-url",
+        id: "supabase-auth-localhost",
+        checkId: CHECK_ID,
         provider: "cross-provider",
         section: "auth",
-        status: "warning",
-        title: "Supabase Auth still points to localhost.",
-        message:
-          "Authentication emails or redirects may send users to the local development address.",
+        status: "error",
+        severity: "error",
+        confidence: "high",
+        title: "Supabase Auth still points to a local development address.",
+        explanation:
+          "Login emails or fallback redirects may send users to the local address instead of the live application.",
+        message: "The live app and Supabase Auth Site URL use different origins.",
         evidence,
-        fix: "Review the Supabase Auth URL Configuration and set the Site URL to the Production address.",
+        observed: {
+          vercelProductionOrigin: primaryProductionOrigin,
+          supabaseSiteUrl: siteOrigin,
+        },
+        recommendedAction: "align_supabase_site_url_with_production",
+        requiresProductionWrite: true,
+        verification: issueVerification("supabase-auth-localhost", CHECK_ID),
         problem: true,
       },
     ];
   }
 
-  const matchingRedirect = findProductionRedirect(
+  const productionOriginInRedirectAllowList = hasProductionRedirect(
     context.supabase.redirectUrls,
     productionOrigins,
   );
-  if (matchingRedirect) {
-    return [
-      {
-        id: "supabase-auth-production-url",
-        provider: "cross-provider",
-        section: "auth",
-        status: "warning",
-        title:
-          "Supabase Auth Site URL differs from Vercel Production, but the Production domain appears in the redirect allow list.",
-        message: "The Site URL may still be used as a fallback destination. Review recommended.",
-        evidence: [...evidence, `Supabase redirect URL: ${matchingRedirect}`],
-        fix: "Review the Supabase Auth URL Configuration.",
-        problem: true,
-      },
-    ];
-  }
-
   return [
     {
-      id: "supabase-auth-production-url",
+      id: "supabase-auth-production-origin-mismatch",
+      checkId: CHECK_ID,
       provider: "cross-provider",
       section: "auth",
       status: "warning",
+      severity: "warning",
+      confidence: "high",
       title: "Supabase Auth Site URL differs from Vercel Production.",
-      message: "Authentication emails or redirects may use a different destination. Review required.",
+      explanation: productionOriginInRedirectAllowList
+        ? "The Production origin appears in the redirect allow list, but the Site URL may still be used as a fallback destination."
+        : "Authentication emails or fallback redirects may use a different destination. Multiple domains can be intentional, so review is required.",
+      message: productionOriginInRedirectAllowList
+        ? "The assigned Production origin is present in the redirect allow list."
+        : "No exact assigned Production origin was found in the redirect allow list.",
       evidence,
-      fix: "Review the Supabase Auth URL Configuration.",
+      observed: {
+        vercelProductionOrigin: primaryProductionOrigin,
+        supabaseSiteUrl: siteOrigin,
+        productionOriginInRedirectAllowList,
+      },
+      recommendedAction: "align_supabase_site_url_with_production",
+      requiresProductionWrite: true,
+      verification: issueVerification("supabase-auth-production-origin-mismatch", CHECK_ID),
       problem: true,
     },
   ];
@@ -124,6 +156,21 @@ export function normalizeProductionOrigin(value: string): string | undefined {
   return normalizeHttpOrigin(withScheme)?.origin;
 }
 
+function confirmedProductionOrigins(context: VercelProductionContext): string[] {
+  const values = context.primaryOrigin
+    ? [
+        context.primaryOrigin,
+        ...(context.aliases ??
+          context.productionOrigins.filter((origin) => origin !== context.primaryOrigin)),
+      ]
+    : context.productionOrigins;
+  return unique(
+    values
+      .map(normalizeProductionOrigin)
+      .filter((origin): origin is string => origin !== undefined),
+  );
+}
+
 function normalizeHttpOrigin(value: string): URL | undefined {
   try {
     const parsed = new URL(value);
@@ -134,16 +181,16 @@ function normalizeHttpOrigin(value: string): URL | undefined {
   }
 }
 
-function findProductionRedirect(
+function hasProductionRedirect(
   redirectUrls: readonly string[],
   productionOrigins: readonly string[],
-): string | undefined {
+): boolean {
   for (const redirectUrl of redirectUrls) {
     if (hasWildcard(redirectUrl)) continue;
     const parsed = normalizeHttpOrigin(redirectUrl.trim());
-    if (parsed && productionOrigins.includes(parsed.origin)) return redirectUrl;
+    if (parsed && productionOrigins.includes(parsed.origin)) return true;
   }
-  return undefined;
+  return false;
 }
 
 function hasWildcard(value: string): boolean {
@@ -160,12 +207,14 @@ function isLocalhost(hostname: string): boolean {
   );
 }
 
-function skippedDiagnostic(message: string): DiagnosticResult {
+function skippedDiagnostic(message: string, reason: CheckReason): DiagnosticResult {
   return {
-    id: "supabase-auth-production-url",
+    id: "supabase-auth-production-origin-check",
+    checkId: CHECK_ID,
     provider: "cross-provider",
     section: "auth",
     status: "skipped",
+    reason,
     title: "Auth URL comparison was skipped.",
     message,
   };
