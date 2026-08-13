@@ -1,118 +1,108 @@
 # VibeState
 
+![VibeState — Production state debugger](docs/assets/readme/vibestate-hero.png)
+
 Production debugger for vibe-coded apps.
 
-Find why your app works locally but breaks in production.
+**Works locally. Broken in production?**
 
-VibeState compares what a repository expects with the state of its production services. The Local Project Doctor identifies project and provider tooling from local files. Production Doctors add read-only comparisons with Vercel, Railway, and Supabase projects.
+VibeState compares what your repository expects with the actual state of supported Production services. It reports deterministic, actionable mismatches without changing provider state.
 
-The workflow is **Find -> Explain -> Handoff -> Agent Fix -> Verify**:
+[![Version](https://img.shields.io/badge/version-0.7.0-2563eb)](package.json)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a)](LICENSE)
 
-1. Find a mismatch between repository expectations and Production state.
-2. Explain what was observed and why it may matter.
-3. Hand the verified facts and safety constraints to a coding agent.
-4. Let the agent make the smallest authorized fix for the relevant issue.
-5. Rerun VibeState to verify the relevant Production check completes and the issue disappears.
+**Find → Explain → Handoff → Fix → Verify**
 
-> AI agents make changes. VibeState verifies actual Production state.
+Vercel · Railway · Supabase
 
-## Local detection
+> AI agents make changes. VibeState verifies the actual Production state.
 
-- Node.js projects from `package.json`
-- Next.js from package dependencies or Next.js config files
-- Git work trees using Git itself
-- Supabase from package dependencies and the local `supabase/` structure
-- Vercel from package dependencies, `.vercel/`, or `vercel.json`
-- Railway from `railway.toml`, `railway.json`, or recognized project-local link metadata
+## See it in action
 
-Next.js and Vercel are detected independently. A Next.js project is not assumed to use Vercel.
+![VibeState CLI reporting a Railway Production mismatch](docs/assets/readme/vibestate-cli-demo.png)
 
-## Supported Production Providers
+Find the mismatch, hand verified evidence to an agent, then rerun VibeState to verify the actual Production state.
 
-VibeState is not a Vercel + Supabase checker. It currently ships independent Production adapters for Vercel, Railway, and Supabase. VibeState Core is provider-capability based: using every provider is not required.
+## Why VibeState?
 
-- **Vercel + Supabase:** provider-specific checks plus eligible cross-provider Auth origin comparison
-- **Vercel only:** Vercel deployment, environment, commit, and origin checks
-- **Railway + Supabase:** Railway deployment/environment/commit checks plus Supabase checks
-- **Railway only:** Railway deployment, environment, and optional commit checks
-- **Supabase only:** Supabase migration and Auth configuration checks
-- **Other stack:** local diagnostics remain available; Production provider coverage is reported as unsupported, not broken
+Production failures often come from state that drifted outside the repository:
 
-Reports separate actionable issues from diagnostic coverage. `complete` means checks for the detected supported providers completed, `partial` means some detected-provider checks were skipped or failed, and `local-only` means no supported Production provider was detected. An empty issue list never proves that all Production state is healthy.
+```text
+Repository expects ENV          Production does not have ENV
+Repository contains migration  Production history does not
+Production uses a real domain  Auth still points to localhost
+```
 
-## Vercel Production diagnostics
+Provider dashboards expose individual provider state. VibeState checks whether those states agree with the repository and, where relevant, with each other.
 
-v0.2 supports:
+Representative stable issues include:
 
-- Vercel project linking from `.vercel/project.json`
-- Latest Production deployment commit compared with local Git HEAD
-- Environment variable names used in source compared with variables configured for Vercel Production
+- `railway-env-missing`
+- `supabase-migration-local-only`
+- `supabase-auth-localhost`
 
-## Supabase Production diagnostics
+## Supported providers
 
-v0.3 supports:
+| Provider | Current diagnostics |
+| --- | --- |
+| Vercel | Linked project, Production deployment, environment-variable names, deployed Git commit, confirmed Production origin |
+| Railway | Project-token identity, environment and service selection, deployment status, environment-variable names, Git commit when available |
+| Supabase | Linked project, local versus Production migration history, Auth Site URL and redirect metadata |
 
-- Supabase project discovery from `SUPABASE_PROJECT_REF` or existing Supabase CLI link metadata
-- Local migration filenames compared with Supabase Production migration history
-- Local-only and Production-only migrations reported separately
-- Supabase Auth Site URL and redirect allow-list metadata
+Vercel and Supabase can also participate in a cross-provider Production-origin versus Auth URL comparison. Using all supported providers is not required; each detected adapter runs independently.
 
-## Railway Production diagnostics
+## Quick start
 
-Railway checks use the official GraphQL Public API with query operations only. Set a project-scoped token in the process environment:
+VibeState is not published to npm yet. Run the current source with Node.js 20+ and pnpm:
 
-```powershell
-$env:RAILWAY_TOKEN = "<your Railway project token>"
+```bash
+git clone https://github.com/hyukvoid/vibestate.git
+cd vibestate
+pnpm install
+pnpm build
 pnpm vibestate
 ```
 
-VibeState sends the token only through Railway's `Project-Access-Token` header and does not print, persist, or read it from Railway CLI credential storage. `railway.toml` and `railway.json` prove local Railway usage but do not prove project identity. When project-local link metadata is available, only allow-listed project, environment, and optional service IDs are read.
-
-The Railway adapter confirms project-token identity, selects a service only when link evidence or an unambiguous single-service result exists, reads recent deployment status, compares repository environment-variable names with configured key names, and compares Git commits only when Railway returns reliable commit metadata. It never invokes the Railway CLI or GraphQL mutations. Variable values are discarded at the API-client boundary.
-
-## Cross-provider diagnostics
-
-When both providers can be read, VibeState compares the Vercel Production origin with the Supabase Auth Site URL. For example, it can find when an app is deployed at `https://example.com` but Supabase Auth still points to `http://localhost:3000`.
-
-All provider requests are read-only. VibeState does not deploy, run SQL, apply or repair migrations, change project settings, or create, edit, or remove environment variables. It never reads `.env` values. Environment results describe project configuration and do not claim that a variable was included in an already-running deployment.
-
-## Agent Handoff
-
-v0.4 adds three views over the same deterministic diagnostics:
+VibeState inspects the current working directory. To inspect another project with this checkout, run the built CLI from that project's root:
 
 ```bash
-npx vibestate
-npx vibestate --json
-npx vibestate --agent
+node /path/to/vibestate/dist/cli.js
 ```
 
-- The default human view explains the issue and the safest next step.
-- `--json` writes JSON only to standard output. Its machine contract uses `schemaVersion: "1"`, stable issue IDs, separate severity and confidence, safe observed facts, Production-write metadata, and rerun verification criteria.
-- `--agent` creates deterministic, pasteable instructions for a coding agent. It includes only verified facts, asks the agent to inspect before changing anything, marks possible Production writes, and requires a VibeState rerun.
+Provider API checks use credentials supplied through the process environment. VibeState does not print or persist token values.
 
-The JSON `checks` list distinguishes completed, skipped, failed, and not-applicable checks. A skipped or failed check is incomplete evidence, not a healthy Production result. An issue is verified as resolved only when its required check completes and its stable issue ID is absent.
+### CLI interfaces
 
-The additive JSON `coverage` field lists detected providers and their deterministic capabilities. Cross-provider capabilities appear only when both required providers are detected. Existing schema version `"1"`, checks, and stable issue shapes remain unchanged.
+```text
+vibestate          Human-readable diagnostics
+vibestate --json   Stable machine-readable report
+vibestate --agent  Manual coding-agent handoff
+```
 
-Provider-specific issue IDs keep their provider namespace (`vercel-...` or `supabase-...`). Cross-provider diagnostics retain `provider: "cross-provider"` rather than being assigned to one adapter. Vercel remains responsible for representative Production-origin selection, while Supabase remains responsible for migration-history semantics; Core consumes only their declared capabilities and diagnostics.
+From this repository, the equivalent development commands are:
 
-VibeState selects a custom or stable assigned Vercel alias as the primary Production origin. It does not promote a deployment-specific URL when no assigned alias proves that the deployment is serving Production traffic. Additional aliases may remain available as machine-readable context, while the human view uses one primary origin.
+```bash
+pnpm vibestate
+pnpm exec tsx src/cli.ts --json
+pnpm exec tsx src/cli.ts --agent
+```
 
-Agent Handoff does not call an AI API or act as an MCP server. It does not auto-fix code, edit credentials, deploy, run SQL, repair migration history, or write to Production. v0.5 adds the optional project-level Agent Skill described below; the `--agent` output remains the manual pasteable handoff interface.
+## How it works
 
-## Agent Skill
+![VibeState architecture](docs/assets/readme/vibestate-architecture.png)
 
-VibeState can be installed as a project-level coding-agent skill for Codex and Claude Code. The canonical skill lives at `skills/vibestate/` and gives both agents the same workflow:
+VibeState inspects repository evidence, then runs each detected provider adapter independently. Adapters emit a shared model of checks, issues, and coverage. The same deterministic report powers concise Human, JSON, and Agent views.
 
-1. Find the Production mismatch by running VibeState.
-2. Explain the verified evidence without treating it as the only possible cause.
-3. Hand off the relevant stable issue and its safety constraints.
-4. Make only the minimal, authorized fix.
-5. Verify the result by rerunning VibeState and requiring both a completed check and disappearance of the stable issue ID.
+## Built for coding agents
 
-An installed skill uses `vibestate --json` as its structured source of truth. For a person manually copying diagnostics into another agent, use `vibestate --agent` instead.
+| Interface | Use |
+| --- | --- |
+| Human | Run `vibestate` for concise diagnostics and next steps |
+| Machine | Run `vibestate --json` for the stable `schemaVersion: "1"` contract |
+| Manual handoff | Run `vibestate --agent` for deterministic, pasteable instructions |
+| Installed flow | Install the VibeState Agent Skill into a project |
 
-Install the skill into the current project:
+Install the canonical project-level Skill:
 
 ```bash
 vibestate skill install --target codex
@@ -120,74 +110,99 @@ vibestate skill install --target claude
 vibestate skill install --target all
 ```
 
-The targets are copied from the same canonical skill source:
+- Codex: `.agents/skills/vibestate/`, invoked as `$vibestate` where direct Skill invocation is supported
+- Claude Code: `.claude/skills/vibestate/`, invoked as `/vibestate`
 
-- `codex` installs to `.agents/skills/vibestate/`. In Codex, select the installed `vibestate` skill, or invoke `$vibestate` where direct skill selection is supported.
-- `claude` installs to `.claude/skills/vibestate/`. In Claude Code, invoke it with `/vibestate`.
-- `all` installs both project copies.
+Reinstalling identical content is a no-op. A different existing Skill is not overwritten unless an exact target is deliberately selected with `--force`.
 
-The installer is intentionally conservative. Reinstalling identical content is a successful no-op. If a target `vibestate` skill differs, installation stops without overwriting it. To deliberately replace only that exact target directory, use an explicit target and `--force`:
+The agent workflow stays consistent: **Find → Explain → Handoff → Fix → Verify**. VibeState supplies evidence and safety constraints; it does not authorize a Production write.
 
-```bash
-vibestate skill install --target codex --force
+## Verification, not “fixed”
+
+Agent saying “fixed” is not verification. VibeState considers one reported issue resolved only when:
+
+```text
+required check = completed
+stable issue ID = absent
 ```
 
-`--force` does not modify sibling skills. The installer does not install home-directory skills, download packages, use the network, run an agent, access Production, change credentials, or perform Production writes. The skill itself also does not install VibeState or use network package execution automatically; if the executable is unavailable, it stops and asks the user to provide an installation method.
+A local edit, successful command, empty issue list, skipped check, or failed check is not enough by itself.
 
-For example, given “Production login is broken. Find the cause and fix it,” an agent using the skill first runs VibeState, may identify `supabase-auth-localhost`, inspects only the relevant Auth configuration, and confirms authorization before any Production setting change. After an authorized minimal change, it reruns VibeState. It reports the issue as verified resolved only when `supabase-auth-production-origin` is `completed` and `supabase-auth-localhost` is absent; a skipped or failed check remains inconclusive.
+## Safety
 
-## Run locally
+- Provider diagnostics are read-only.
+- VibeState does not automatically deploy, change variables, or modify provider settings.
+- VibeState does not automatically apply or repair migrations.
+- Reports contain allow-listed evidence, never secret values.
+- Tokens remain in memory and are not persisted by VibeState.
+- An agent must obtain authorization before any Production write.
 
-Requires Node.js 20 or newer and pnpm.
+The CLI and Agent Skill have different roles: the CLI observes and reports; the Skill guides an agent through a minimal authorized fix and a VibeState rerun.
 
-```bash
-pnpm install
-pnpm dev
-```
+## Coverage
 
-To enable Vercel Production checks for a linked project, provide a Vercel access token through the shell environment:
+VibeState reports diagnostic coverage separately from issues:
 
-```bash
-VERCEL_TOKEN=your_token pnpm dev
-```
+- `complete` — applicable capabilities for detected supported providers completed.
+- `partial` — one or more applicable checks were skipped or failed.
+- `local-only` — no supported Production provider was detected.
 
-The token is kept in memory for API authentication and is not printed or stored by VibeState. VibeState does not read Vercel CLI credential files or run `vercel login` or `vercel link` automatically.
+`issues.length === 0` does not mean every Production state is healthy. Incomplete or unsupported checks remain unverified.
 
-To enable Supabase Production checks, provide a Supabase Management API access token. Set the project ref explicitly or use a project already linked by the Supabase CLI:
+## Provider setup
 
-```bash
-SUPABASE_ACCESS_TOKEN=your_token SUPABASE_PROJECT_REF=your_project_ref pnpm dev
-```
+### Vercel
 
-`SUPABASE_PROJECT_REF` is optional when `supabase/.temp/project-ref` already exists. The access token is used in memory only. VibeState does not read Supabase CLI credential files, run `supabase link`, execute database queries, or modify the remote project.
+Vercel checks require `.vercel/project.json` and `VERCEL_TOKEN`. VibeState compares environment-variable names without requesting decrypted values.
 
-The CLI inspects the current working directory. Development commands are:
+### Railway
 
-```bash
-pnpm test
-pnpm typecheck
-pnpm build
-pnpm vibestate
-pnpm exec tsx src/cli.ts --json
-pnpm exec tsx src/cli.ts --agent
-```
+Railway checks use the official GraphQL Public API with query operations only. They require local Railway evidence and a project-scoped `RAILWAY_TOKEN`. Multi-service projects need recognized local service-link evidence; otherwise service-specific checks are skipped as ambiguous. VibeState never reads Railway CLI credentials or invokes the Railway CLI.
 
-## Current limits
+### Supabase
 
-Vercel checks require `.vercel/project.json` and `VERCEL_TOKEN`. Railway checks require local Railway evidence and a project-scoped `RAILWAY_TOKEN`; projects with multiple services also require recognized service-link evidence, otherwise service-specific checks are skipped as ambiguous. Supabase checks require a project ref and `SUPABASE_ACCESS_TOKEN`. Supabase currently documents migration-history access as limited to selected partner OAuth apps with the required migration-read permission, so a normal access token may return a permission diagnostic while project and Auth checks continue. VibeState does not work around that restriction with SQL or database queries.
+Supabase checks require `SUPABASE_ACCESS_TOKEN` and either `SUPABASE_PROJECT_REF` or `supabase/.temp/project-ref`. Migration-history access is currently limited by Supabase to selected partner OAuth apps with the required permission; other checks continue when that endpoint is unavailable. VibeState never works around the restriction with SQL.
 
-VibeState reads provider metadata but does not verify whether environment configuration changes were included in an already-running deployment. Complex Supabase redirect wildcards are not interpreted. Cross-provider URL comparison is skipped unless an assigned Vercel Production alias and Supabase Auth Site URL can both be determined.
+## Known limitations
 
-Secret values are never included in terminal, JSON, or agent output. Only allow-listed facts such as variable names, normalized origins, migration identifiers, and commit identifiers are reported. Tokens remain in memory for read-only provider API authentication and are never persisted by VibeState.
+- Deployment commit metadata may be unavailable.
+- Provider coverage may be partial because of missing credentials, permissions, or context.
+- Unsupported Production providers are not verified.
+- VibeState does not prove or discover every possible Production failure.
+- Environment-variable ownership is not yet partitioned when multiple deployment providers are detected.
 
 ## Roadmap
 
-- v0.1: Local project detection
-- v0.2: Vercel Production diagnostics
-- v0.3: Supabase Production and cross-provider diagnostics
-- v0.4: Agent Handoff with human, JSON, and coding-agent views
-- v0.5: Portable Agent Skill and project-level Codex/Claude installer
-- v0.6: Provider capability registry and Production coverage model
-- v0.7: Railway Production deployment, environment, and commit diagnostics
+Completed:
 
-Future provider adapters may cover other deployment, database, backend, and authentication services. The roadmap does not promise a specific provider or release.
+- Vercel, Supabase, and Railway Production diagnostics
+- Human, JSON, and Agent handoff views
+- Portable Agent Skill for Codex and Claude Code
+- Provider capability and Production coverage model
+
+Future directions, without a release-date promise:
+
+- Multi-provider environment ownership
+- Additional provider adapters
+- npm publication
+- CI integration
+
+## Development
+
+```bash
+pnpm install
+pnpm test
+pnpm typecheck
+pnpm build
+pnpm dev
+```
+
+Tests use fixtures and mocks; normal automated tests do not call real Production services.
+
+## Contributing
+
+Issues and focused pull requests are welcome. Keep provider logic isolated, preserve deterministic diagnostics, add only tests relevant to the change, and never include credentials or real secret values in fixtures.
+
+## License
+
+[MIT](LICENSE)
